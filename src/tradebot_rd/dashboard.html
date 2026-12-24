@@ -43,6 +43,18 @@ table { border-collapse: collapse; width: 100%; }
 th { font-weight: 400; text-align: left; }
 td, .figures th { font-variant-numeric: tabular-nums; }
 
+/* Help */
+.help { all: unset; box-sizing: border-box; position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 7px; border: 1px solid var(--hold); border-radius: 50%; font: 600 0.75rem/1 var(--din); color: var(--ink-2); cursor: help; vertical-align: 2px; }
+.help::after { content: ""; position: absolute; inset: -5px; }
+.help:hover, .help:focus-visible { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.help:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#help { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 24px)); padding: 12px 14px; border: 0; border-radius: 6px; background: var(--ink); color: var(--panel); font-size: 0.875rem; pointer-events: none; }
+.guide { background: var(--panel); border-radius: 10px; padding: 18px 28px; }
+.guide summary { font-family: var(--din); font-weight: 600; font-size: 1.125rem; cursor: pointer; }
+.guide div { display: grid; grid-template-columns: 1fr 1.5fr; gap: 16px 48px; padding: 14px 0 6px; }
+.guide ol { margin: 0; padding-left: 20px; }
+.guide li + li { margin-top: 8px; }
+
 /* Position board */
 .board { margin-top: 20px; table-layout: fixed; }
 .board th, .board td { border-top: 1px solid var(--line); padding: 4px 8px 4px 0; vertical-align: middle; }
@@ -114,6 +126,7 @@ footer { margin-top: 56px; max-width: 75ch; }
 
 @media (max-width: 940px) {
   .split, .pair { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .guide div { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .page { padding: 0 16px 40px; }
@@ -121,7 +134,9 @@ footer { margin-top: 56px; max-width: 75ch; }
   .board th, .board td { padding: 2px 2px 2px 0; }
   .board thead th:not(:first-child), .board td:last-child { padding-left: 6px; }
   .board th:first-child { width: 24%; }
+  .guide { padding: 14px 16px; }
   .board thead b { font-size: 0.8125rem; }
+  .board thead .help { display: grid; margin: 6px 0 0; }
   .board tbody th b { font-size: 0.875rem; }
   .board .quiet { font-size: 0.75rem; }
   .board .long { display: none; }
@@ -140,8 +155,21 @@ footer { margin-top: 56px; max-width: 75ch; }
     <p class="quiet">Paper only. This page cannot place real orders.</p>
   </header>
   <main>
+    <details class="guide" id="guide" open>
+      <summary>New here? What this is and how to use it</summary>
+      <div>
+        <p>This is a practice lab for trading rules. A rule is a fixed recipe that says when to own a fund and when to wait in cash. The lab tests three rules on 10 years of real prices, then follows them day by day with pretend money. You find out whether a rule works without risking anything.</p>
+        <ol>
+          <li><b>Read the table.</b> It shows what each rule would own right now. 60% means 60% in the fund and 40% in cash.</li>
+          <li><b>Select a position.</b> The chart shows how that rule would have done. Amber is the rule. Grey is holding, which means buying once and doing nothing.</li>
+          <li><b>Ask one question: did the rule beat holding?</b> If it did not earn more or fall much less, it was not worth the effort.</li>
+          <li><b>Let the paper log fill up.</b> Each trading day adds one entry. After 90 days you have a fair test on prices nobody had seen before.</li>
+        </ol>
+        <p class="quiet">Point at, tap or tab to any question mark for an explanation.</p>
+      </div>
+    </details>
     <section aria-labelledby="board-h">
-      <h2 id="board-h">What each rule holds now</h2>
+      <h2 id="board-h" data-help="60% means the rule would have 60% of its pretend money in the fund and 40% in cash. Cash means it owns nothing right now.">What each rule holds now</h2>
       <p class="quiet" id="board-note" role="status">Loading prices. The first run of the day takes a few seconds.</p>
       <table class="board">
         <thead><tr id="board-head"></tr></thead>
@@ -151,9 +179,9 @@ footer { margin-top: 56px; max-width: 75ch; }
 
     <section class="panel" aria-labelledby="title">
       <form class="test" id="form">
-        <label>Ticker<br><input id="symbol" value="EUNL.DE" size="10" required maxlength="20" autocomplete="off" spellcheck="false"></label>
-        <label>Rule<br><select id="strategy"></select></label>
-        <label>Slippage per trade, %<br><input id="slippage" type="number" value="0.10" min="0" max="2" step="0.01" required></label>
+        <label><span data-help="The short code of a fund or share on Yahoo Finance, such as EUNL.DE. You can try any code.">Ticker</span><br><input id="symbol" value="EUNL.DE" size="10" required maxlength="20" autocomplete="off" spellcheck="false"></label>
+        <label><span data-help="The recipe to test. The table above explains all three.">Rule</span><br><select id="strategy"></select></label>
+        <label><span data-help="Real orders rarely get the exact price you see, so this adds a small cost to every trade. A 0.05% fee is added on top. Leave it at 0.10 if you are unsure.">Slippage per trade, %</span><br><input id="slippage" type="number" value="0.10" min="0" max="2" step="0.01" required></label>
         <button class="act main" id="run">Run test</button>
       </form>
       <div id="detail">
@@ -161,7 +189,7 @@ footer { margin-top: 56px; max-width: 75ch; }
         <p class="lead" id="lead" role="status"></p>
         <div class="split">
           <div>
-            <div class="key"><span><i></i>This rule, after costs</span><span class="h"><i></i>Holding</span></div>
+            <div class="key"><span><i></i>This rule, after costs</span><span class="h"><i></i>Holding</span><span data-help="Top: what 1.00 would have become. Middle: how far each one had fallen from its last high. Bottom: when the rule owned the fund. Gaps there mean it was waiting in cash.">How to read this</span></div>
             <div id="plot" tabindex="0" role="img" aria-label="History chart"></div>
           </div>
           <div>
@@ -176,7 +204,7 @@ footer { margin-top: 56px; max-width: 75ch; }
 
     <div id="more">
       <section aria-labelledby="months-h">
-        <h2 id="months-h">Returns by month</h2>
+        <h2 id="months-h" data-help="Each box is one month. 2.0 means the rule gained 2% in that month. 0.0 usually means it was in cash.">Returns by month</h2>
         <p class="quiet">Percent, after costs. Blue months gained and red months lost.</p>
         <div class="scroll" tabindex="0" role="region" aria-labelledby="months-h"><table class="months" id="months"></table></div>
       </section>
@@ -187,7 +215,7 @@ footer { margin-top: 56px; max-width: 75ch; }
           <ul class="checks" id="checks"></ul>
         </div>
         <div>
-          <h2>Paper log</h2>
+          <h2 data-help="A diary of what this rule would have held each day, with pretend money. The daily log fills it in, and the button adds the latest finished day by hand.">Paper log</h2>
           <p class="quiet" id="log-note" role="status"></p>
           <span class="meter days" aria-hidden="true"><i id="days"></i></span>
           <button class="act" id="log-btn" type="button">Log today's position</button>
@@ -197,14 +225,34 @@ footer { margin-top: 56px; max-width: 75ch; }
     </div>
   </main>
   <footer class="quiet">Prices come from Yahoo Finance, which is free but unofficial and can contain errors. Results ignore taxes and assume cash earns nothing. This is research software, not investment advice.</footer>
+  <div id="help" popover="manual"></div>
 </div>
 <script>
 const NAMES = { "SXR8.DE": "S&P 500", "SXRV.DE": "Nasdaq 100", "EUNL.DE": "MSCI World", "4GLD.DE": "Gold", "IS04.DE": "US bonds 20y", "BTC-USD": "Bitcoin" };
 const RULES = {
-  regime_sma_vol: ["200-day trend", "Invested above the 200-day average, with less in rough markets"],
-  donchian_breakout_atr: ["Breakout", "Buys a new 55-day high and sells at a trailing stop"],
-  sma_crossover: ["Crossover", "Invested while the 50-day average is above the 200-day"],
+  regime_sma_vol: ["200-day trend", "Invested above the 200-day average, with less in rough markets",
+    "The average price of the last 200 days shows the long-term direction. This rule owns the fund while the price is above that average and sells when it drops below. It owns less when prices jump around a lot."],
+  donchian_breakout_atr: ["Breakout", "Buys a new 55-day high and sells at a trailing stop",
+    "This rule waits until the price beats its highest point of the last 55 days, then buys. It sells once the price falls back too far. It often uses only part of its money, so it earns less but also falls less."],
+  sma_crossover: ["Crossover", "Invested while the 50-day average is above the 200-day",
+    "This rule compares two average prices. While the average of the last 50 days is above the average of the last 200, prices are trending up and it owns the fund. Otherwise it waits in cash."],
 };
+const HOLDING_HELP = "The simplest plan: buy on the first day and never touch it. Every rule is compared with this, because it takes no effort.";
+const FUND_HELP = {
+  "SXR8.DE": "A fund that owns about 500 of the largest US companies.",
+  "SXRV.DE": "A fund that owns about 100 large companies from the Nasdaq exchange, many of them in technology.",
+  "EUNL.DE": "A fund that owns more than 1,000 companies from over 20 developed countries.",
+  "4GLD.DE": "A security backed by gold. Its price follows the gold price in euros.",
+  "IS04.DE": "A fund of long-term loans to the US government. It tends to rise when interest rates fall, and to fall when they rise.",
+  "BTC-USD": "The price of one bitcoin in US dollars. It trades every day of the week and swings far more than the funds above.",
+};
+const CHECK_HELP = [
+  "The last 35% of the history is judged separately. A rule that only worked in the early years fails here.",
+  "If you try enough rules, one will look good by accident. This check gets stricter with every fund and rule that was tried.",
+  "The history is reshuffled 5,000 times to see how badly things could have gone. It passes if 95% of those runs fell by less than 25%.",
+  "It passes if the rule earned more for the risk it took than holding did, or if its worst drop was much smaller.",
+  "The rule must be followed with pretend money for 90 trading days and do better than holding for the risk taken. This is the hardest check to fool, because those prices have not happened yet.",
+];
 const VERDICTS = {
   REJECT_STAY_IN_RESEARCH: "Not good enough yet. Keep it in research.",
   PAPER_FORWARD_TEST_CANDIDATE: "Worth following on paper. That does not mean profitable.",
@@ -222,6 +270,29 @@ function h(tag, props, ...kids) {
   e.append(...kids);
   return e;
 }
+function help(text) {
+  const button = h("button", { class: "help", type: "button", "aria-label": "Explain", "aria-description": text }, "?");
+  button.onpointerenter = button.onfocus = button.onclick = () => {
+    const tip = $("help"), at = button.getBoundingClientRect();
+    tip.textContent = text;
+    tip.togglePopover(true);
+    tip.style.left = `${Math.max(12, Math.min(at.left - 12, document.documentElement.clientWidth - tip.offsetWidth - 12))}px`;
+    tip.style.top = `${at.bottom + tip.offsetHeight + 20 > innerHeight ? at.top - tip.offsetHeight - 10 : at.bottom + 10}px`;
+  };
+  button.onpointerleave = button.onblur = closeHelp;
+  return button;
+}
+function closeHelp() { $("help").togglePopover(false); }
+addEventListener("scroll", () => {  // tabbing to an off-screen "?" scrolls the page, which must not close its text
+  const focused = document.activeElement;
+  focused.matches(".help:focus-visible") ? focused.onfocus() : closeHelp();
+}, { passive: true });
+addEventListener("keydown", (e) => e.key === "Escape" && closeHelp());
+document.querySelectorAll("[data-help]").forEach((e) => e.append(help(e.dataset.help)));
+
+$("guide").open = localStorage.getItem("guide") !== "closed";
+$("guide").addEventListener("toggle", () => localStorage.setItem("guide", $("guide").open ? "open" : "closed"));
+
 async function api(url, options) {
   const res = await fetch(url, options);
   const data = await res.json();
@@ -231,8 +302,8 @@ async function api(url, options) {
 
 /* Position board */
 $("board-head").append(h("th", {}, h("span", { class: "quiet" }, "Fund")),
-  ...Object.values(RULES).map(([name, about]) => h("th", { scope: "col" }, h("b", {}, name), h("span", { class: "quiet long" }, about))),
-  h("th", { scope: "col" }, h("b", {}, "Holding"), h("span", { class: "quiet long" }, "Buys once and never sells")));
+  ...Object.values(RULES).map(([name, about, more]) => h("th", { scope: "col" }, h("b", {}, name, help(more)), h("span", { class: "quiet long" }, about))),
+  h("th", { scope: "col" }, h("b", {}, "Holding", help(HOLDING_HELP)), h("span", { class: "quiet long" }, "Buys once and never sells")));
 $("strategy").append(...Object.entries(RULES).map(([id, [name]]) => h("option", { value: id }, name)));
 
 async function loadBoard() {
@@ -243,7 +314,7 @@ async function loadBoard() {
       ? `Share invested, with the 10-year yearly return below it. Closing prices from ${day(dates.at(-1))}. Select a position to see its history.`
       : "No prices could be loaded. Check your internet connection and reload the page.";
     $("board").replaceChildren(...rows.map((r) => h("tr", {},
-      h("th", { scope: "row" }, h("b", {}, NAMES[r.symbol] || r.symbol), h("span", { class: "quiet" }, r.symbol)),
+      h("th", { scope: "row" }, h("b", {}, NAMES[r.symbol] || r.symbol, ...(FUND_HELP[r.symbol] ? [help(FUND_HELP[r.symbol])] : [])), h("span", { class: "quiet" }, r.symbol)),
       ...(r.error ? [h("td", { colspan: 4, class: "quiet" }, r.error)] : [
         ...Object.entries(r.strategies).map(([id, s]) => h("td", {}, h("button", {
           class: "pick", type: "button", "data-pair": `${r.symbol} ${id}`,
@@ -362,25 +433,27 @@ new ResizeObserver(() => { if (chart && $("plot").clientWidth !== chart.width) {
 function show(r, note) {
   const m = r.full_metrics, name = NAMES[r.symbol] || r.symbol, rule = RULES[r.strategy][0];
   const month = { month: "long", year: "numeric" };
+  const earned = m.cagr_pct > r.benchmark_cagr_pct ? "this rule" : "holding";
+  const fell = Math.abs(m.max_drawdown_pct) < Math.abs(r.benchmark_max_dd_pct) ? "this rule" : "holding";
   $("title").textContent = `${name}, ${rule}`;
   $("lead").textContent = `This rule is ${r.current_target_weight > 0 ? `${position(r.current_target_weight)} invested` : "in cash"} now. ` +
     `From ${day(r.start_date, month)} to ${day(r.end_date, month)}, it turned 1.00 into ${r.equity_curve.at(-1).toFixed(2)}, and holding turned it into ${r.benchmark_curve.at(-1).toFixed(2)}. ` +
-    `Its worst drop was ${pct(-m.max_drawdown_pct)}, against ${pct(-r.benchmark_max_dd_pct)} for holding.` +
+    `Its worst drop was ${pct(-m.max_drawdown_pct)}, against ${pct(-r.benchmark_max_dd_pct)} for holding. In short, ${earned} earned more and ${earned === fell ? "" : `${fell} `}fell less.` +
     (r.eu_tag.startsWith("US_ETF") ? " This fund is US-listed, so EU accounts usually cannot buy it." : "");
   $("plot").setAttribute("aria-label", `${name}, ${rule}. Use the left and right arrow keys to read values.`);
   chart = r; chart.width = $("plot").clientWidth;
   draw();
 
   $("figures").replaceChildren(...[
-    ["Return per year", pct(m.cagr_pct), pct(r.benchmark_cagr_pct)],
-    ["Worst drop", pct(-m.max_drawdown_pct), pct(-r.benchmark_max_dd_pct)],
-    ["Longest wait for a new high", longestBelowPeak(r.equity_curve, r.dates), longestBelowPeak(r.benchmark_curve, r.dates)],
-    ["Return for the risk (Sharpe)", m.sharpe.toFixed(2), r.benchmark_sharpe.toFixed(2)],
-    ["Days invested", pct(m.exposure_pct, 0), "100%"],
-    ["Finished trades", m.trade_count, "None"],
-    ["Trades that made money", m.trade_count ? pct(m.win_rate_pct, 0) : "None yet", "None"],
-    ["On paper so far", r.forward_days ? pct(r.forward_return_pct, 2) : "Not started", r.forward_days ? pct(r.forward_benchmark_return_pct, 2) : "Not started"],
-  ].map(([k, a, b]) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, a), h("td", {}, b))));
+    ["Return per year", pct(m.cagr_pct), pct(r.benchmark_cagr_pct), "The average growth per year. At 5% a year, 100 becomes about 163 after 10 years."],
+    ["Worst drop", pct(-m.max_drawdown_pct), pct(-r.benchmark_max_dd_pct), "The biggest fall from a high point. 30% means that 100 had shrunk to 70 at the worst moment."],
+    ["Longest wait for a new high", longestBelowPeak(r.equity_curve, r.dates), longestBelowPeak(r.benchmark_curve, r.dates), "The longest time spent below an earlier high before reaching a new one."],
+    ["Return for the risk (Sharpe)", m.sharpe.toFixed(2), r.benchmark_sharpe.toFixed(2), "How much was earned for the ups and downs along the way. Higher is better. As a rough guide, above 1 is good and below 0.5 is weak."],
+    ["Days invested", pct(m.exposure_pct, 0), "100%", "How often the rule owned the fund. On all other days it held only cash."],
+    ["Finished trades", m.trade_count, "None", "How many times the rule bought and later sold everything."],
+    ["Trades that made money", m.trade_count ? pct(m.win_rate_pct, 0) : "None yet", "None", "The share of finished trades that ended with a gain. Less than half can still work if the gains are bigger than the losses."],
+    ["On paper so far", r.forward_days ? pct(r.forward_return_pct, 2) : "Not started", r.forward_days ? pct(r.forward_benchmark_return_pct, 2) : "Not started", "The result since the paper log began. This is the fairest test, because the rule was fixed before these prices existed."],
+  ].map(([k, a, b, more]) => h("tr", {}, h("th", { scope: "row" }, k, help(more)), h("td", {}, a), h("td", {}, b))));
 
   const cal = r.calendar_returns, hold = r.benchmark_calendar_returns;
   const years = Object.keys(cal).filter((k) => k.length === 4).sort().reverse();
@@ -399,8 +472,8 @@ function show(r, note) {
   const passed = r.promotion_gates.filter((g) => g.passed).length;
   $("checks-h").textContent = `${passed} of ${r.promotion_gates.length} checks passed`;
   $("verdict").textContent = VERDICTS[r.verdict];
-  $("checks").replaceChildren(...r.promotion_gates.map((g) => {
-    const li = h("li", { class: g.passed ? "ok" : "" }, h("span"), h("b", {}, g.name), h("span", {}, g.passed ? "Passed" : "Not yet"), h("span", { class: "quiet" }, g.detail));
+  $("checks").replaceChildren(...r.promotion_gates.map((g, i) => {
+    const li = h("li", { class: g.passed ? "ok" : "" }, h("span"), h("b", {}, g.name, help(CHECK_HELP[i])), h("span", {}, g.passed ? "Passed" : "Not yet"), h("span", { class: "quiet" }, g.detail));
     li.firstChild.innerHTML = `<svg viewBox="0 0 18 18" aria-hidden="true"><path d="${g.passed ? "M3 9.5l4 4 8-9" : "M4 4l10 10M14 4L4 14"}"/></svg>`;
     return li;
   }));

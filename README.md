@@ -18,6 +18,8 @@ Do that once per trading day. After 90 logged days you can judge a rule on resul
 
 ## Dashboard
 
+New to this? Open the guide at the top of the page, and point at any **?** for a plain explanation.
+
 - **What each rule holds now:** every fund and rule at once, with holding beside them.
 - **History:** growth, drops from the last high, and when the rule was invested or in cash. Hover, or use the arrow keys, to read any day.
 - **Returns by month**, the five checks, and the paper log for the selected pair.
