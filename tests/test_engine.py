@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from tradebot_rd import OHLCVBar
-from tradebot_rd.dashboard import start_dashboard
+from tradebot_rd.dashboard import _log_status, start_dashboard
 from tradebot_rd.data import fetch_symbol_bars, parse_yahoo_chart_json
 from tradebot_rd.engine import (
     FIRST_BAR,
@@ -240,3 +240,14 @@ def test_false_last_price_is_refused() -> None:
     false_close = bars[-1].close * 1.13
     with pytest.raises(ValueError, match="was not logged"):
         check_last_price([*bars[:-1], OHLCVBar(bars[-1].date, false_close, false_close, false_close, false_close, 1.0)])
+
+
+def test_log_status_shows_when_the_backup_holds_more(tmp_path: Path) -> None:
+    log, copy = PaperLedger(tmp_path / "log.db"), tmp_path / "copy.db"
+    assert _log_status(log, copy) == {"last": None, "days": 0, "rows": 0, "backup_rows": 0}
+    assert not copy.exists()  # looking must not create an empty backup
+    for symbol in ("SPY", "QQQ"):
+        log.log_signal("2026-01-02", symbol, "sma_crossover", "RISK_ON", 1.0, 100.0)
+    log.backup(copy)
+    assert _log_status(log, copy) == {"last": "2026-01-02", "days": 1, "rows": 2, "backup_rows": 2}
+    assert _log_status(PaperLedger(tmp_path / "new.db"), copy)["backup_rows"] == 2

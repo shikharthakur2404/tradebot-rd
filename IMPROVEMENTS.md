@@ -10,7 +10,7 @@ The 90-day log is the one thing that cannot be recreated.
 | :--- | :--- | :--- |
 | **The backup is on the same PC.** | It survives a deleted project folder, but not a lost or broken PC. | Copy `tradebot-backup` to a USB stick or cloud folder now and then. |
 | **A small false price can still slip through** if Yahoo also reports trading volume for that day. | Logged days are never changed, so the mistake stays. | Compare the last price with a second free source. |
-| **The Mac launcher is untested.** | It was changed on Windows. | Open the pull request so GitHub runs the macOS tests, then double-click the launcher once. |
+| **Nobody has double-clicked the Mac launcher yet.** | GitHub runs the tests on macOS and they pass, but not the launcher file itself. | Double-click `Launch Tradebot Lab.command` once on a Mac. |
 
 ## Next: make the comparison fairer
 
@@ -27,6 +27,7 @@ The 90-day log is the one thing that cannot be recreated.
 | :--- | :--- |
 | Paper results must be opened one pair at a time. | One table for all 18 pairs. Useful after about a month of logged days. |
 | The practice score is lost when the page reloads. | Keep it in the browser, like the "New here?" guide. |
+| Penny understands only questions about this lab, in English. | Note the questions she could not answer, and add those. |
 | Only one PC logs automatically. | Add a daily job on the Mac. Do not merge two logs, because the times would differ. |
 
 ## Decision for the owner

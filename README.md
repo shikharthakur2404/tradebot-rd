@@ -20,6 +20,7 @@ Do that once per trading day. After 90 logged days you can judge a rule on resul
 
 New to this? Open the guide at the top of the page, and point at any **?** for a plain explanation.
 
+- **Penny**, the helper in the corner, says what changed since your last visit, explains every number and word, and opens any fund you name. She can read her answers aloud. She is not an AI: she follows fixed rules, uses only the numbers on the page, and never tells you what to buy.
 - **What each rule holds now:** every fund and rule at once, with holding beside them.
 - **History:** growth, drops from the last high, and when the rule was invested or in cash. Hover, or use the arrow keys, to read any day.
 - **In euros:** what a starting amount plus monthly savings would have become.

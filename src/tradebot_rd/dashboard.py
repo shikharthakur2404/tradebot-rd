@@ -15,7 +15,7 @@ import numpy as np
 
 from tradebot_rd.data import DEFAULT_UNIVERSE, fetch_symbol_bars
 from tradebot_rd.engine import SETTINGS, compare_settings, run_strategy, start_date_test, summarize_symbol
-from tradebot_rd.ledger import PaperLedger, log_today
+from tradebot_rd.ledger import BACKUP_PATH, PaperLedger, log_today
 
 _PAGE = Path(__file__).with_name("dashboard.html")
 _MAX_BODY = 10_000
@@ -39,6 +39,17 @@ def _overview(cache_dir: Path) -> list[dict[str, Any]]:
         except (RuntimeError, ValueError) as exc:  # one bad download must not hide the others
             rows.append({"symbol": symbol, "error": str(exc)})
     return rows
+
+
+def _log_status(ledger: PaperLedger, backup: Path) -> dict[str, Any]:
+    rows = ledger.list_signals(-1)
+    saved = PaperLedger(backup).list_signals(-1) if backup.is_file() else []
+    return {
+        "last": rows[0]["signal_date"] if rows else None,
+        "days": len({r["signal_date"] for r in rows}),
+        "rows": len(rows),
+        "backup_rows": len(saved),
+    }
 
 
 def start_dashboard(root: Path, port: int = 8788, open_browser: bool = True) -> None:
@@ -82,7 +93,7 @@ def start_dashboard(root: Path, port: int = 8788, open_browser: bool = True) -> 
             strat = qs.get("strategy", ["regime_sma_vol"])[0]
             try:
                 if parsed.path == "/api/overview":
-                    self._send_json(200, {"rows": _overview(cache_dir), "last_logged": [r["signal_date"] for r in ledger.list_signals(1)]})
+                    self._send_json(200, {"rows": _overview(cache_dir), "log": _log_status(ledger, BACKUP_PATH)})
                 elif parsed.path == "/api/backtest":
                     slip = float(qs.get("slippage", ["10"])[0])
                     if not 0.0 <= slip <= 1000.0:  # also refuses nan
