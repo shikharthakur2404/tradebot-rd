@@ -31,7 +31,7 @@ EU_ELIGIBILITY: dict[str, str] = {
 }
 
 # EUR-quoted Xetra listings: buyable by EU retail, one currency, one closing time.
-# SXRV.DE, not EQQQ.DE: Yahoo has false EQQQ.DE prices (2017-06-05, 2026-12-18) that distort signals.
+# SXRV.DE, not EQQQ.DE: Yahoo has had false EQQQ.DE prices (2017-06-05, 2026-12-18).
 DEFAULT_UNIVERSE: tuple[str, ...] = ("SXR8.DE", "SXRV.DE", "EUNL.DE", "4GLD.DE", "IS04.DE", "BTC-USD")
 
 _SYMBOL_RE = re.compile(r"[A-Z0-9.^=_-]{1,20}")
@@ -88,7 +88,12 @@ def parse_yahoo_chart_json(payload: dict, now: Optional[float] = None) -> list[O
             close=round(adj_c, 6),
             volume=round(v, 2),
         )
-    return [by_date[k] for k in sorted(by_date)]
+    bars = [by_date[k] for k in sorted(by_date)]
+    # No volume and one price all day means nobody traded. Yahoo's price for such days can be false.
+    # Mutual funds never report volume, so they are left as they are.
+    if any(b.volume > 0 for b in bars):
+        bars = [b for b in bars if b.volume > 0 or b.high > b.low]
+    return bars
 
 
 def save_bars_csv(bars: list[OHLCVBar], path: Path) -> None:

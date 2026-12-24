@@ -13,7 +13,7 @@ import numpy as np
 from tradebot_rd.dashboard import start_dashboard
 from tradebot_rd.data import DEFAULT_UNIVERSE, align_bars_by_date, fetch_symbol_bars
 from tradebot_rd.engine import N_TRIALS, STRATEGIES, run_strategy
-from tradebot_rd.ledger import PaperLedger, log_today
+from tradebot_rd.ledger import BACKUP_PATH, PaperLedger, log_today
 from tradebot_rd.stats import compute_metrics
 from tradebot_rd.strategies import compute_dual_momentum_weights
 
@@ -38,11 +38,8 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
     ledger = PaperLedger(root / "data" / "paper_ledger.db")
     bars = fetch_symbol_bars(args.symbol, cache_dir=cache_dir, range_str=args.range)
     strats = STRATEGIES if args.strategy == "all" else [args.strategy]
-    print(f"=== {args.symbol.upper()} ({bars[0].date} .. {bars[-1].date}, {len(bars)} bars) | slip={args.slippage}bps fee={args.fee}bps ===")
-    print(f"{'Strategy':24s} {'CAGR%':>7s} {'MaxDD%':>8s} {'Sharpe':>7s} {'OOS%':>7s} {'DSR':>6s} {'MC95DD':>8s}  Regime / Verdict")
-    reports = []
-    for st in strats:
-        rep = run_strategy(
+    reports = [
+        run_strategy(
             symbol=args.symbol,
             strategy_name=st,
             bars=bars,
@@ -50,10 +47,15 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
             fee_bps_side=args.fee,
             forward_signals=ledger.signals_for(args.symbol, st),
         )
-        reports.append(rep)
+        for st in strats
+    ]
+    first = reports[0]
+    print(f"=== {first.symbol} ({first.start_date} .. {first.end_date}, {first.bars} bars) | slip={args.slippage}bps fee={args.fee}bps ===")
+    print(f"{'Strategy':24s} {'CAGR%':>7s} {'MaxDD%':>8s} {'Sharpe':>7s} {'OOS%':>7s} {'DSR':>6s} {'MC95DD':>8s}  Regime / Verdict")
+    for rep in reports:
         fm, om = rep.full_metrics, rep.oos_metrics
         print(
-            f"{st:24s} {fm.cagr_pct:7.2f} {fm.max_drawdown_pct:8.2f} {fm.sharpe:7.2f} "
+            f"{rep.strategy:24s} {fm.cagr_pct:7.2f} {fm.max_drawdown_pct:8.2f} {fm.sharpe:7.2f} "
             f"{om.total_return_pct:7.2f} {fm.dsr_prob:6.3f} {fm.mc_p95_max_dd_pct:8.2f}  "
             f"{rep.current_regime} ({rep.current_target_weight:.1f}x) | {rep.verdict}"
         )
@@ -124,6 +126,14 @@ def _cmd_paper_step(args: argparse.Namespace) -> int:
                 f"({days}/90 days){'' if is_new else ' already logged'}"
             )
     print(f"Ledger -> {ledger.export_csv(root / 'reports' / 'paper_ledger.csv')}")
+    if not ledger.backup(BACKUP_PATH):
+        print(
+            "WARNING: the backup holds logged days that this log has lost, so the backup was left alone.\n"
+            f"  To restore them, close the lab and copy {BACKUP_PATH}\n  over {ledger.db_path}",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"Backup -> {BACKUP_PATH}")
     return failed
 
 

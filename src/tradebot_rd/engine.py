@@ -21,6 +21,14 @@ STRATEGIES = ("buy_and_hold", "regime_sma_vol", "donchian_breakout_atr", "sma_cr
 # Every symbol x strategy pair counts as a try at getting lucky, however few one command runs.
 N_TRIALS = len(DEFAULT_UNIVERSE) * (len(STRATEGIES) - 1)
 STANDARD_FRICTION = (10.0 + 5.0) / 10_000.0  # default slippage + fee per side
+# The 200-day average needs 200 closes. Results start there, so holding gets no head start while rules wait.
+FIRST_BAR = 199
+# Nearby values of the setting each rule depends on most.
+SETTINGS = {
+    "regime_sma_vol": ("sma_window", (100, 150, 200, 250, 300)),
+    "donchian_breakout_atr": ("entry_window", (35, 45, 55, 65, 75)),
+    "sma_crossover": ("slow_window", (100, 150, 200, 250, 300)),
+}
 
 
 def _periods_per_year(symbol: str) -> int:
@@ -51,17 +59,54 @@ def calendar_returns(dates: list[str], returns: np.ndarray) -> dict[str, float]:
     return {period: round((g - 1.0) * 100.0, 1) + 0.0 for period, g in growth.items()}
 
 
+def start_date_test(rule: np.ndarray, hold: np.ndarray, periods_per_year: int = 252) -> list[dict[str, Any]]:
+    """How every possible 1, 3 and 5 year stretch ended, so the verdict does not hang on one start date."""
+    rows = []
+    for years in (1, 3, 5):
+        n = years * periods_per_year
+        if len(rule) <= n:
+            break
+        rule_rets, hold_rets = rule[n:] / rule[:-n] - 1.0, hold[n:] / hold[:-n] - 1.0
+        rows.append(
+            {
+                "years": years,
+                "rule_ahead_pct": round(float(np.mean(rule_rets > hold_rets)) * 100.0, 1),
+                "rule_worst_pct": round(float(rule_rets.min()) * 100.0, 1),
+                "hold_worst_pct": round(float(hold_rets.min()) * 100.0, 1),
+            }
+        )
+    return rows
+
+
+def compare_settings(symbol: str, strategy_name: str, bars: list[OHLCVBar], friction_unit: float) -> dict[str, Any]:
+    """Results with nearby settings over the same days; a sound rule should not need one exact number."""
+    param, values = SETTINGS[strategy_name]
+    start = max(FIRST_BAR, max(values) - 1)
+    closes = np.array([b.close for b in bars[start:]], dtype=float)
+    periods = _periods_per_year(symbol)
+    if len(closes) < periods:
+        return {"rows": [], "hold_cagr_pct": 0.0}
+    rows = []
+    for value in values:
+        weights, _ = strategy_signal(symbol, strategy_name, bars, **{param: value})
+        asset_rets, exec_weights, net_rets = _net_returns(closes, weights[start:], friction_unit)
+        m = compute_metrics(net_rets, exec_weights, [], periods_per_year=periods, run_mc=False)
+        rows.append({"days": value, "cagr_pct": m.cagr_pct, "max_drawdown_pct": m.max_drawdown_pct})
+    hold = compute_metrics(asset_rets, np.ones(len(closes)), [], periods_per_year=periods, run_mc=False)
+    return {"rows": rows, "hold_cagr_pct": hold.cagr_pct}
+
+
 def summarize_symbol(symbol: str, bars: list[OHLCVBar]) -> dict[str, Any]:
     """Current position and long-run result of every strategy at standard costs, without the slow Monte Carlo."""
-    closes = np.array([b.close for b in bars], dtype=float)
+    closes = np.array([b.close for b in bars[FIRST_BAR:]], dtype=float)
     periods = _periods_per_year(symbol)
     strategies = {}
     for name in STRATEGIES[1:]:
         weights, _ = strategy_signal(symbol, name, bars)
-        asset_rets, exec_weights, net_rets = _net_returns(closes, weights, STANDARD_FRICTION)
+        asset_rets, exec_weights, net_rets = _net_returns(closes, weights[FIRST_BAR:], STANDARD_FRICTION)
         m = compute_metrics(net_rets, exec_weights, [], periods_per_year=periods, run_mc=False)
         strategies[name] = {"weight": round(float(weights[-1]), 2), "cagr_pct": m.cagr_pct}
-    hold = compute_metrics(asset_rets, np.ones(len(bars)), [], periods_per_year=periods, run_mc=False)
+    hold = compute_metrics(asset_rets, np.ones(len(closes)), [], periods_per_year=periods, run_mc=False)
     return {"symbol": symbol, "date": bars[-1].date, "strategies": strategies, "hold_cagr_pct": hold.cagr_pct}
 
 
@@ -216,19 +261,21 @@ def simulate_weights(
     )
 
 
-def strategy_signal(symbol: str, strategy_name: str, bars: list[OHLCVBar]) -> tuple[np.ndarray, list[str]]:
-    """Target weight and regime label per bar for a named strategy."""
+def strategy_signal(
+    symbol: str, strategy_name: str, bars: list[OHLCVBar], **settings: int
+) -> tuple[np.ndarray, list[str]]:
+    """Target weight and regime label per bar for a named strategy; settings override its defaults."""
     highs = np.array([b.high for b in bars], dtype=float)
     lows = np.array([b.low for b in bars], dtype=float)
     closes = np.array([b.close for b in bars], dtype=float)
     if strategy_name == "buy_and_hold":
         return strategy_buy_and_hold(closes), ["ALWAYS_LONG"] * len(closes)
     if strategy_name == "regime_sma_vol":
-        return strategy_regime_sma_vol(closes, periods_per_year=_periods_per_year(symbol))
+        return strategy_regime_sma_vol(closes, periods_per_year=_periods_per_year(symbol), **settings)
     if strategy_name == "donchian_breakout_atr":
-        return strategy_donchian_breakout_atr(highs, lows, closes)
+        return strategy_donchian_breakout_atr(highs, lows, closes, **settings)
     if strategy_name == "sma_crossover":
-        return strategy_sma_crossover(closes)
+        return strategy_sma_crossover(closes, **settings)
     raise ValueError(f"Unknown strategy: {strategy_name}")
 
 
@@ -242,13 +289,15 @@ def run_strategy(
     forward_signals: Optional[list[dict[str, Any]]] = None,
 ) -> BacktestReport:
     """Dispatch a named strategy and run the full anti-overfitting audit."""
+    if len(bars) < FIRST_BAR + 30:
+        raise ValueError(f"{symbol} has only {len(bars)} days of prices. At least {FIRST_BAR + 30} are needed.")
     weights, regimes = strategy_signal(symbol, strategy_name, bars)
     return simulate_weights(
         symbol=symbol,
         strategy_name=strategy_name,
-        bars=bars,
-        target_weights=weights,
-        regimes=regimes,
+        bars=bars[FIRST_BAR:],
+        target_weights=weights[FIRST_BAR:],
+        regimes=regimes[FIRST_BAR:],
         slippage_bps_side=slippage_bps_side,
         fee_bps_side=fee_bps_side,
         n_trials=n_trials,
