@@ -69,15 +69,14 @@ def monte_carlo_bootstrap(
     cagrs = np.empty(n_sims, dtype=float)
     max_dds = np.empty(n_sims, dtype=float)
 
-    for s in range(n_sims):
-        starts = rng.integers(0, max(1, n - block + 1), size=n_blocks)
-        idx = np.concatenate([np.arange(st, st + block) for st in starts])[:n]
-        path = returns[idx]
-        eq = np.cumprod(1.0 + path)
-        total = max(float(eq[-1]), 1e-6)
-        cagrs[s] = ((total ** (1.0 / years)) - 1.0) * 100.0 if years > 0 else 0.0
-        peaks = np.maximum.accumulate(eq)
-        max_dds[s] = float(np.min((eq / np.maximum(peaks, 1e-12)) - 1.0)) * 100.0
+    starts = rng.integers(0, max(1, n - block + 1), size=(n_sims, n_blocks))
+    batch = 250  # keeps memory to a few MB
+    for s in range(0, n_sims, batch):
+        idx = (starts[s : s + batch, :, None] + np.arange(block)).reshape(-1, n_blocks * block)[:, :n]
+        eq = np.cumprod(1.0 + returns[idx], axis=1)
+        cagrs[s : s + batch] = (np.maximum(eq[:, -1], 1e-6) ** (1.0 / years) - 1.0) * 100.0
+        peaks = np.maximum.accumulate(eq, axis=1)
+        max_dds[s : s + batch] = np.min(eq / np.maximum(peaks, 1e-12) - 1.0, axis=1) * 100.0
 
     p05_cagr = round(float(np.percentile(cagrs, 5)), 2)
     p50_cagr = round(float(np.percentile(cagrs, 50)), 2)
@@ -125,8 +124,8 @@ def compute_metrics(
     ann_vol = std * math.sqrt(periods_per_year) * 100.0
     sharpe = (float(np.mean(daily_returns)) / std) * math.sqrt(periods_per_year) if std > 1e-12 else 0.0
 
-    downside = daily_returns[daily_returns < 0]
-    down_std = float(np.std(downside, ddof=1)) if len(downside) > 1 else 0.0
+    # Downside deviation is taken over every day, not only the losing ones.
+    down_std = math.sqrt(float(np.mean(np.minimum(daily_returns, 0.0) ** 2)))
     sortino = (float(np.mean(daily_returns)) / down_std) * math.sqrt(periods_per_year) if down_std > 1e-12 else 0.0
 
     dd_curve = compute_drawdown_curve(equity)
@@ -144,7 +143,7 @@ def compute_metrics(
 
     dsr = deflated_sharpe_ratio(daily_returns, n_trials=n_trials, periods_per_year=periods_per_year)
     p05, p50, p95_dd = (
-        monte_carlo_bootstrap(daily_returns, n_sims=2000, periods_per_year=periods_per_year)
+        monte_carlo_bootstrap(daily_returns, periods_per_year=periods_per_year)
         if run_mc
         else (0.0, 0.0, 0.0)
     )
@@ -176,34 +175,41 @@ def evaluate_promotion_gates(
     oos_m: StrategyMetrics,
     bench_sharpe: float,
     bench_max_dd: float,
-    live_paper_days: int = 0,
+    forward_days: int,
+    forward_m: StrategyMetrics,
+    forward_bench: StrategyMetrics,
 ) -> tuple[list[GateCheck], str]:
     """Strict 5-gate paper -> micro-live audit (never approves live without 90+ forward days)."""
     gates = [
         GateCheck(
-            name="OOS Positive Net Return",
+            name="Made money in the last 35% of the history",
             passed=oos_m.total_return_pct > 0.0,
-            detail=f"OOS net return {oos_m.total_return_pct:+.2f}% (after fees & slippage)",
+            detail=f"{oos_m.total_return_pct:+.1f}% after costs, on days kept apart from the rest",
         ),
         GateCheck(
-            name="Deflated Sharpe Ratio > 0.95",
+            name="Unlikely to be luck",
             passed=full_m.dsr_prob > 0.95,
-            detail=f"DSR={full_m.dsr_prob:.3f} (threshold > 0.95)",
+            detail=f"{full_m.dsr_prob * 100:.1f}% confidence after counting every pair tried, needs more than 95%",
         ),
         GateCheck(
-            name="Monte Carlo 95th-pct DD < 25%",
+            name="Bad-case drop under 25%",
             passed=abs(full_m.mc_p95_max_dd_pct) < 25.0,
-            detail=f"MC p95 worst DD {full_m.mc_p95_max_dd_pct:.2f}%",
+            detail=f"{abs(full_m.mc_p95_max_dd_pct):.1f}% drop or worse in 5% of 5,000 reshuffled histories",
         ),
         GateCheck(
-            name="Beats Benchmark Risk-Adjusted",
+            name="Better risk than holding",
             passed=oos_m.sharpe >= bench_sharpe or abs(oos_m.max_drawdown_pct) < abs(bench_max_dd) * 0.65,
-            detail=f"OOS Sharpe {oos_m.sharpe:.2f} vs B&H {bench_sharpe:.2f} | DD {oos_m.max_drawdown_pct:.1f}% vs {bench_max_dd:.1f}%",
+            detail=(
+                f"Last 35%: Sharpe {oos_m.sharpe:.2f} against {bench_sharpe:.2f}, "
+                f"worst drop {abs(oos_m.max_drawdown_pct):.1f}% against {abs(bench_max_dd):.1f}%"
+            ),
         ),
         GateCheck(
-            name="90+ Forward Paper Days (No Reset)",
-            passed=live_paper_days >= 90,
-            detail=f"{live_paper_days}/90 forward paper days logged",
+            name="90 paper days, ahead of holding",
+            passed=forward_days >= 90 and forward_m.sharpe >= forward_bench.sharpe,
+            detail=(
+                f"{forward_days} of 90 days logged, Sharpe {forward_m.sharpe:.2f} against {forward_bench.sharpe:.2f}"
+            ),
         ),
     ]
     if all(g.passed for g in gates):

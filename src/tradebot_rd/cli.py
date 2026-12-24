@@ -12,8 +12,9 @@ import numpy as np
 
 from tradebot_rd.dashboard import start_dashboard
 from tradebot_rd.data import DEFAULT_UNIVERSE, align_bars_by_date, fetch_symbol_bars
-from tradebot_rd.engine import run_strategy, simulate_weights
-from tradebot_rd.ledger import PaperLedger
+from tradebot_rd.engine import N_TRIALS, STRATEGIES, run_strategy
+from tradebot_rd.ledger import PaperLedger, log_today
+from tradebot_rd.stats import compute_metrics
 from tradebot_rd.strategies import compute_dual_momentum_weights
 
 
@@ -36,24 +37,18 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
     cache_dir = root / "data" / "cache"
     ledger = PaperLedger(root / "data" / "paper_ledger.db")
     bars = fetch_symbol_bars(args.symbol, cache_dir=cache_dir, range_str=args.range)
-    strats = (
-        ["buy_and_hold", "regime_sma_vol", "donchian_breakout_atr", "sma_crossover"]
-        if args.strategy == "all"
-        else [args.strategy]
-    )
+    strats = STRATEGIES if args.strategy == "all" else [args.strategy]
     print(f"=== {args.symbol.upper()} ({bars[0].date} .. {bars[-1].date}, {len(bars)} bars) | slip={args.slippage}bps fee={args.fee}bps ===")
     print(f"{'Strategy':24s} {'CAGR%':>7s} {'MaxDD%':>8s} {'Sharpe':>7s} {'OOS%':>7s} {'DSR':>6s} {'MC95DD':>8s}  Regime / Verdict")
     reports = []
     for st in strats:
-        days = ledger.unique_forward_days(args.symbol, st)
         rep = run_strategy(
             symbol=args.symbol,
             strategy_name=st,
             bars=bars,
             slippage_bps_side=args.slippage,
             fee_bps_side=args.fee,
-            n_trials=len(strats) * 3,
-            live_paper_days=days,
+            forward_signals=ledger.signals_for(args.symbol, st),
         )
         reports.append(rep)
         fm, om = rep.full_metrics, rep.oos_metrics
@@ -73,12 +68,13 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
 def _cmd_rotate(args: argparse.Namespace) -> int:
     root = _project_root()
     cache_dir = root / "data" / "cache"
-    risk_syms = ["SPY", "QQQ", "EUNL.DE"]
-    def_sym = "GLD"
+    risk_syms = ["SXR8.DE", "SXRV.DE", "EUNL.DE"]
+    def_sym = "4GLD.DE"
+    lookback = 126
     raw = {s: fetch_symbol_bars(s, cache_dir=cache_dir, range_str=args.range) for s in [*risk_syms, def_sym]}
     dates, aligned = align_bars_by_date(raw)
     closes = {s: np.array([b.close for b in aligned[s]], dtype=float) for s in aligned}
-    w_map = compute_dual_momentum_weights(closes, risk_assets=risk_syms, defensive_asset=def_sym, lookback=126, rebalance_every=21)
+    w_map = compute_dual_momentum_weights(closes, risk_assets=risk_syms, defensive_asset=def_sym, lookback=lookback, rebalance_every=21)
 
     # Compute portfolio daily net return across rotated sleeve.
     n = len(dates)
@@ -96,57 +92,39 @@ def _cmd_rotate(args: argparse.Namespace) -> int:
             prev_w[s] = exec_w
         port_rets[i] = day_ret - turn * fric_unit
 
-    synthetic_bars = aligned["SPY"]
-    # Build equity proxy bars to reuse full DSR/Monte Carlo/OOS audit.
-    eq = np.cumprod(1.0 + port_rets)
-    from tradebot_rd import OHLCVBar
-    eq_bars = [
-        OHLCVBar(dates[i], float(eq[i]), float(eq[i]), float(eq[i]), float(eq[i]), 1.0)
-        for i in range(n)
-    ]
+    # Compare from the first day a signal exists, so neither side gets a head start.
+    bench = closes["SXR8.DE"][lookback:]
+    bench_rets = np.concatenate(([0.0], bench[1:] / bench[:-1] - 1.0))
+    ones = np.ones(len(bench))
+    pm = compute_metrics(port_rets[lookback:], ones, [], n_trials=N_TRIALS)
+    bm = compute_metrics(bench_rets, ones, [], run_mc=False)
     current_alloc = {s: round(float(w_map[s][-1]), 2) for s in closes if w_map[s][-1] > 0}
-    rep = simulate_weights(
-        symbol="DUAL_MOM_PORTFOLIO",
-        strategy_name="dual_momentum_rotation",
-        bars=eq_bars,
-        target_weights=np.ones(n, dtype=float),
-        regimes=[f"HOLD_{list(current_alloc.keys())[0] if current_alloc else 'CASH'}"] * n,
-        slippage_bps_side=0.0,
-        fee_bps_side=0.0,
-        n_trials=4,
-    )
-    spy_eq = np.cumprod(np.concatenate(([1.0], (closes["SPY"][1:] / closes["SPY"][:-1]))))
-    years = max(0.1, n / 252.0)
-    spy_cagr = ((float(spy_eq[-1]) ** (1.0 / years)) - 1.0) * 100.0
-    spy_dd = float(np.min((spy_eq / np.maximum.accumulate(spy_eq)) - 1.0)) * 100.0
-    print(f"=== Dual Momentum Rotation ({dates[0]} .. {dates[-1]}, {n} aligned bars) ===")
-    print(f"  Portfolio : CAGR={rep.full_metrics.cagr_pct:6.2f}% | MaxDD={rep.full_metrics.max_drawdown_pct:6.2f}% | Sharpe={rep.full_metrics.sharpe:.2f} | DSR={rep.full_metrics.dsr_prob:.3f}")
-    print(f"  SPY B&H   : CAGR={spy_cagr:6.2f}% | MaxDD={spy_dd:6.2f}%")
+    print(f"=== Dual Momentum Rotation ({dates[lookback]} .. {dates[-1]}, {len(bench)} aligned bars, EUR) ===")
+    print(f"  Portfolio   : CAGR={pm.cagr_pct:6.2f}% | MaxDD={pm.max_drawdown_pct:6.2f}% | Sharpe={pm.sharpe:.2f} | DSR={pm.dsr_prob:.3f}")
+    print(f"  SXR8.DE B&H : CAGR={bm.cagr_pct:6.2f}% | MaxDD={bm.max_drawdown_pct:6.2f}% | Sharpe={bm.sharpe:.2f}")
     print(f"  Active sleeve today: {current_alloc}")
-    _ = synthetic_bars
     return 0
 
 
 def _cmd_paper_step(args: argparse.Namespace) -> int:
     root = _project_root()
-    cache_dir = root / "data" / "cache"
     ledger = PaperLedger(root / "data" / "paper_ledger.db")
-    bars = fetch_symbol_bars(args.symbol, cache_dir=cache_dir, range_str="10y")
-    rep = run_strategy(args.symbol, args.strategy, bars)
-    last = bars[-1]
-    ledger.log_signal(
-        signal_date=last.date,
-        symbol=args.symbol,
-        strategy=args.strategy,
-        regime=rep.current_regime,
-        target_weight=rep.current_target_weight,
-        ref_close=last.close,
-        slippage_bps=args.slippage,
-    )
-    csv_path = ledger.export_csv(root / "reports" / "paper_ledger.csv")
-    days = ledger.unique_forward_days(args.symbol, args.strategy)
-    print(f"Logged {last.date} {args.symbol.upper()} [{rep.current_regime}] w={rep.current_target_weight:.1f}x ({days}/90 forward days) -> {csv_path}")
-    return 0
+    failed = 0
+    for sym in [args.symbol] if args.symbol else DEFAULT_UNIVERSE:
+        for st in [args.strategy] if args.strategy else STRATEGIES[1:]:
+            try:
+                is_new, row = log_today(ledger, root / "data" / "cache", sym, st, args.slippage)
+            except (RuntimeError, ValueError) as exc:  # one bad symbol must not cost the others their day
+                print(f"  {sym}: {exc}", file=sys.stderr)
+                failed = 1
+                break
+            days = len(ledger.signals_for(sym, st))
+            print(
+                f"  {row['signal_date']} {row['symbol']:8s} {st:22s} {row['regime']:13s} w={row['target_weight']:.1f}x "
+                f"({days}/90 days){'' if is_new else ' already logged'}"
+            )
+    print(f"Ledger -> {ledger.export_csv(root / 'reports' / 'paper_ledger.csv')}")
+    return failed
 
 
 def _cmd_dashboard(args: argparse.Namespace) -> int:
@@ -164,9 +142,9 @@ def build_parser() -> argparse.ArgumentParser:
     pf.add_argument("--force", action="store_true")
     pf.set_defaults(func=_cmd_fetch)
 
-    pb = sub.add_parser("backtest", help="Run friction-aware backtests + WFO + DSR + Monte Carlo.")
-    pb.add_argument("--symbol", default="SPY")
-    pb.add_argument("--strategy", default="all")
+    pb = sub.add_parser("backtest", help="Run friction-aware backtests + out-of-sample split + DSR + Monte Carlo.")
+    pb.add_argument("--symbol", default="SXR8.DE")
+    pb.add_argument("--strategy", default="all", choices=["all", *STRATEGIES])
     pb.add_argument("--range", default="10y")
     pb.add_argument("--slippage", type=float, default=10.0)
     pb.add_argument("--fee", type=float, default=5.0)
@@ -179,9 +157,9 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--fee", type=float, default=5.0)
     pr.set_defaults(func=_cmd_rotate)
 
-    pp = sub.add_parser("paper-step", help="Log latest daily paper signal to SQLite ledger.")
-    pp.add_argument("--symbol", default="SPY")
-    pp.add_argument("--strategy", default="regime_sma_vol")
+    pp = sub.add_parser("paper-step", help="Log the latest daily paper signals (default: every symbol and strategy).")
+    pp.add_argument("--symbol")
+    pp.add_argument("--strategy", choices=STRATEGIES)
     pp.add_argument("--slippage", type=float, default=10.0)
     pp.set_defaults(func=_cmd_paper_step)
 
@@ -195,7 +173,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (RuntimeError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

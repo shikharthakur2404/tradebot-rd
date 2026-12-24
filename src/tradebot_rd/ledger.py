@@ -1,11 +1,15 @@
-"""Persistent SQLite double-entry paper-trading ledger (EUR 0 real capital)."""
+"""Persistent append-only SQLite paper-trading ledger (EUR 0 real capital)."""
 
 from __future__ import annotations
 
 import csv
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+from tradebot_rd.data import fetch_symbol_bars
+from tradebot_rd.engine import strategy_signal
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS paper_signals (
@@ -33,10 +37,15 @@ class PaperLedger:
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def log_signal(
         self,
@@ -48,18 +57,20 @@ class PaperLedger:
         ref_close: float,
         slippage_bps: float = 10.0,
         notes: str = "",
-    ) -> None:
+    ) -> bool:
+        """Record a signal once; False if that day was already logged, which is never overwritten."""
         # Pessimistic fill adjusts buy slightly higher for slippage telemetry.
         fill = ref_close * (1.0 + (slippage_bps / 10_000.0)) if target_weight > 0 else ref_close
         with self._connect() as conn:
-            conn.execute(
+            cur = conn.execute(
                 """
-                INSERT OR REPLACE INTO paper_signals
+                INSERT OR IGNORE INTO paper_signals
                 (signal_date, symbol, strategy, regime, target_weight, ref_close, simulated_fill, slippage_bps, notes)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (signal_date, symbol.upper(), strategy, regime, target_weight, ref_close, round(fill, 4), slippage_bps, notes),
             )
+            return cur.rowcount == 1
 
     def list_signals(self, limit: int = 50) -> list[dict[str, Any]]:
         with self._connect() as conn:
@@ -69,18 +80,14 @@ class PaperLedger:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def unique_forward_days(self, symbol: str | None = None, strategy: str | None = None) -> int:
-        query = "SELECT COUNT(DISTINCT signal_date) FROM paper_signals WHERE 1=1"
-        params: list[Any] = []
-        if symbol:
-            query += " AND symbol = ?"
-            params.append(symbol.upper())
-        if strategy:
-            query += " AND strategy = ?"
-            params.append(strategy)
+    def signals_for(self, symbol: str, strategy: str) -> list[dict[str, Any]]:
+        """Every logged day for one symbol and strategy, oldest first."""
         with self._connect() as conn:
-            row = conn.execute(query, params).fetchone()
-        return int(row[0]) if row else 0
+            rows = conn.execute(
+                "SELECT * FROM paper_signals WHERE symbol = ? AND strategy = ? ORDER BY signal_date",
+                (symbol.upper(), strategy),
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def export_csv(self, out_path: Path) -> Path:
         rows = self.list_signals(limit=100_000)
@@ -101,3 +108,21 @@ class PaperLedger:
             writer.writeheader()
             writer.writerows(rows)
         return out_path
+
+
+def log_today(
+    ledger: PaperLedger, cache_dir: Path, symbol: str, strategy: str, slippage_bps: float = 10.0
+) -> tuple[bool, dict[str, Any]]:
+    """Log the signal from the latest finished session -> (newly logged?, latest logged row)."""
+    bars = fetch_symbol_bars(symbol, cache_dir=cache_dir, max_cache_age_hours=1.0)
+    weights, regimes = strategy_signal(symbol, strategy, bars)
+    is_new = ledger.log_signal(
+        signal_date=bars[-1].date,
+        symbol=symbol,
+        strategy=strategy,
+        regime=regimes[-1],
+        target_weight=round(float(weights[-1]), 2),
+        ref_close=bars[-1].close,
+        slippage_bps=slippage_bps,
+    )
+    return is_new, ledger.signals_for(symbol, strategy)[-1]

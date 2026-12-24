@@ -1,28 +1,63 @@
 # tradebot-rd
 
-Zero-API-cost, pure-Python quantitative research, crash-defense regime testing, statistical anti-overfitting lab, and pessimistic paper-trading simulator.
+A free, local lab for testing trading rules on real price history and following them on paper. It costs €0: no API keys, no subscriptions, no AI tokens, no broker account.
 
-> **HARD GUARDRAIL:** Paper-trading & research **ONLY**. No live broker order routing, no pooled funds, no sold signals (Germany/EU BaFin & PRIIPs compliant).
+> **HARD GUARDRAIL:** Paper trading and research **ONLY**. No live orders, no pooled funds, no sold signals (Germany/EU BaFin & PRIIPs).
 
-## Stack (€0)
-- Already installed `/usr/bin/python3` + `numpy` + `scipy` + `sqlite3` + `urllib` (zero pip installs needed).
-- Real public OHLCV daily data via Yahoo Finance v8 JSON endpoint cached locally in `data/cache/`.
+## Start
 
-## Quick Commands
-```zsh
-# Fetch real 10-year daily history (SPY, QQQ, GLD, TLT, EUNL.DE, BTC-USD)
-PYTHONPATH=src /usr/bin/python3 -m tradebot_rd.cli fetch --range 10y
+You need Python 3.9+ with two free packages:
 
-# Run friction-aware backtests + Walk-Forward + Deflated Sharpe + Monte Carlo (5,000 paths)
-PYTHONPATH=src /usr/bin/python3 -m tradebot_rd.cli backtest --symbol SPY
-
-# Run daily crash-defense dual-momentum rotation across EUNL.DE/GLD/TLT (EU-eligible proxies)
-PYTHONPATH=src /usr/bin/python3 -m tradebot_rd.cli rotate
-
-# Record today's forward paper signal into persistent SQLite ledger
-PYTHONPATH=src /usr/bin/python3 -m tradebot_rd.cli paper-step --symbol SPY
-
-# Launch interactive local Web Dashboard (http://127.0.0.1:8788)
-PYTHONPATH=src /usr/bin/python3 -m tradebot_rd.cli dashboard
 ```
-Or double-click **`Launch Tradebot Lab.command`** on macOS.
+python -m pip install numpy scipy
+```
+
+Then double-click **`Launch Tradebot Lab.bat`** (Windows) or **`Launch Tradebot Lab.command`** (macOS). It logs today's paper signals for every symbol and strategy, then opens the dashboard at http://127.0.0.1:8788.
+
+Do that once per trading day. After 90 logged days you can judge a rule on results it could not have been fitted to. If you miss a day, the last logged position is held.
+
+## Dashboard
+
+- **What each rule holds now:** every fund and rule at once, with holding beside them.
+- **History:** growth, drops from the last high, and when the rule was invested or in cash. Hover, or use the arrow keys, to read any day.
+- **Returns by month**, the five checks, and the paper log for the selected pair.
+
+It follows your system's light or dark mode and loads nothing from the internet except prices.
+
+## Commands
+
+Set the path once per terminal: `$env:PYTHONPATH="src"` in PowerShell, `export PYTHONPATH=src` on macOS/Linux.
+
+| Command | What it does |
+| :--- | :--- |
+| `python -m tradebot_rd.cli paper-step` | Log the latest signals (`--symbol`, `--strategy` to narrow) |
+| `python -m tradebot_rd.cli dashboard` | Open the dashboard |
+| `python -m tradebot_rd.cli backtest --symbol EUNL.DE` | Test all strategies on 10 years of prices |
+| `python -m tradebot_rd.cli rotate` | Test monthly rotation between SXR8.DE, SXRV.DE, EUNL.DE and gold |
+| `python -m tradebot_rd.cli fetch --force` | Download fresh prices |
+
+Default symbols are Xetra listings in EUR (`SXR8.DE`, `SXRV.DE`, `EUNL.DE`, `4GLD.DE`, `IS04.DE`) plus `BTC-USD`. Any Yahoo Finance ticker works with `--symbol`.
+
+## How to read the results
+
+- A signal uses only finished trading days and takes effect after that day's close. Each trade costs 10 bps slippage plus 5 bps fees.
+- **OOS** is the last 35% of the history. It is one split, not a rolling walk-forward.
+- **DSR** is the chance that the result is not luck, given that 18 symbol and strategy pairs were tried.
+- **MC95DD** is a bad-case loss: 5% of 5,000 reshuffled histories were worse.
+- The paper log is append-only. A logged day is never changed.
+
+## Known limits
+
+- Yahoo Finance is free but unofficial: it can change, fail or contain wrong prices. `EQQQ.DE` has false prices, so the lab uses `SXRV.DE`.
+- Cash earns 0% and taxes are ignored.
+- `PAPER_FORWARD_TEST_CANDIDATE` means "worth following on paper", not "profitable".
+
+## Credits
+
+The monthly returns table and the drop-from-high view follow the report layout made popular by [QuantStats](https://github.com/ranaroussi/quantstats) and [pyfolio](https://github.com/stefan-jansen/pyfolio-reloaded) (both Apache-2.0). No code was copied.
+
+## Tests
+
+```
+python -m pytest
+```

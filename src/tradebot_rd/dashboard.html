@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tradebot lab</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 19h6v-7h7V5h7' fill='none' stroke='%23d28718' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+/* Amber is only ever "what the rule does"; slate is only ever "just holding". */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#edf1f3, #0f1f29);
+  --panel: light-dark(#ffffff, #162b38);
+  --ink: light-dark(#13242f, #e8eff3);
+  --ink-2: light-dark(#4f626e, #a0b4c0);
+  --line: light-dark(#d3dce1, #2a4452);
+  --rule: light-dark(#c46a00, #d28718);
+  --hold: light-dark(#6b7f8b, #8aa1ae);
+  --track: light-dark(#d9e1e5, #28404d);
+  --gain: light-dark(#257de0, #338ced);
+  --loss: light-dark(#ec4647, #eb6263);
+  --flat: light-dark(#eef2f4, #1d3543);
+  --good: light-dark(#006c10, #53c556);
+  --bad: light-dark(#b3261e, #f28b82);
+  --din: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 1rem/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+.page { max-width: 1240px; margin: 0 auto; padding: 0 24px 56px; }
+h1, h2, h3, .num { font-family: var(--din); font-weight: 600; line-height: 1.2; }
+h1 { font-size: 1.25rem; margin: 0; display: flex; align-items: center; gap: 10px; }
+h2 { font-size: 1.625rem; margin: 0; }
+h3 { font-size: 1.125rem; margin: 0 0 4px; }
+p { margin: 0; }
+.quiet { color: var(--ink-2); font-size: 0.875rem; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; padding: 18px 0; }
+section { margin-top: 48px; }
+.top + main section:first-child { margin-top: 20px; }
+
+table { border-collapse: collapse; width: 100%; }
+th { font-weight: 400; text-align: left; }
+td, .figures th { font-variant-numeric: tabular-nums; }
+
+/* Position board */
+.board { margin-top: 20px; table-layout: fixed; }
+.board th, .board td { border-top: 1px solid var(--line); padding: 4px 8px 4px 0; vertical-align: middle; }
+.board thead th:not(:first-child), .board td:last-child { padding-left: 12px; }
+.board thead th { border-top: 0; vertical-align: bottom; padding-bottom: 12px; }
+.board thead b { display: block; font-family: var(--din); font-weight: 600; }
+.board th:first-child { width: 18%; }
+.board tbody th b { display: block; font-family: var(--din); font-weight: 600; font-size: 1.0625rem; }
+.pick { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 6px 12px; border-radius: 6px; cursor: pointer; line-height: 1.35; }
+.pick:hover { background: color-mix(in oklab, var(--panel) 65%, transparent); }
+.pick[aria-pressed="true"] { background: var(--panel); box-shadow: inset 0 0 0 2px var(--ink); }
+.pick:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pick .num { font-size: 1.0625rem; }
+.meter { display: block; height: 6px; border-radius: 3px; background: var(--track); margin: 4px 0; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--rule); }
+
+/* Detail */
+.panel { background: var(--panel); border-radius: 10px; padding: 28px; }
+.test { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
+label { display: block; font-size: 0.875rem; color: var(--ink-2); }
+input, select, button.act { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--hold); border-radius: 6px; padding: 8px 12px; height: 42px; margin-top: 4px; }
+button.act { cursor: pointer; font-weight: 600; }
+button.main { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button:disabled { opacity: 0.55; cursor: progress; }
+.lead { font-size: 1.125rem; max-width: 68ch; margin-top: 8px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; margin-top: 28px; }
+.split > *, .pair > * { min-width: 0; }
+#detail, #more { transition: opacity 0.15s; scroll-margin-top: 20px; }
+.busy { opacity: 0.45; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 0.875rem; }
+.key i { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--rule); vertical-align: middle; margin-right: 7px; }
+.key .h i, .tip .h i { border-color: var(--hold); }
+#plot { position: relative; margin-top: 12px; touch-action: pan-y; }
+#plot svg { display: block; width: 100%; }
+#plot text { font: 12px "Segoe UI", system-ui, sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+#plot text.t { font-family: var(--din); font-size: 14px; font-weight: 600; fill: var(--ink); }
+#plot text.e { fill: var(--ink); font-weight: 600; }
+.tip { position: absolute; top: 34px; padding: 8px 12px; border-radius: 6px; background: var(--ink); color: var(--panel); font-size: 0.8125rem; white-space: nowrap; pointer-events: none; }
+.tip b { font-variant-numeric: tabular-nums; }
+.tip i { display: inline-block; width: 12px; border-top: 3px solid var(--rule); vertical-align: middle; margin-right: 6px; }
+.figures th, .figures td { padding: 9px 0; border-top: 1px solid var(--line); }
+.figures thead th { border-top: 0; font-size: 0.875rem; color: var(--ink-2); }
+.figures td, .figures thead th:not(:first-child) { text-align: right; padding-left: 16px; white-space: nowrap; }
+.figures td:nth-child(2) { font-weight: 600; }
+
+/* Months */
+.scroll { overflow-x: auto; margin-top: 16px; }
+.months { min-width: 760px; font-size: 0.875rem; border-collapse: separate; border-spacing: 2px; }
+.months th, .months td { padding: 6px 4px; text-align: center; }
+.months thead th { color: var(--ink-2); }
+.months tbody th { text-align: left; position: sticky; left: 0; background: var(--ground); font-variant-numeric: tabular-nums; }
+.months .cell { border-radius: 3px; }
+.months .sum { text-align: right; padding-left: 14px; font-weight: 600; }
+.months .sum + .sum { font-weight: 400; color: var(--ink-2); }
+
+/* Checks and log */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+.checks { list-style: none; margin: 16px 0 0; padding: 0; }
+.checks li { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.checks svg { width: 18px; height: 18px; margin-top: 3px; fill: none; stroke: var(--bad); stroke-width: 2.5; }
+.checks .ok svg { stroke: var(--good); }
+.checks b { font-weight: 600; }
+.checks .quiet { grid-column: 2 / -1; }
+.log { margin-top: 16px; max-height: 300px; overflow-y: auto; }
+.log th, .log td { padding: 8px 0; border-top: 1px solid var(--line); }
+.log td { text-align: right; }
+.days { margin: 16px 0; }
+footer { margin-top: 56px; max-width: 75ch; }
+
+@media (max-width: 940px) {
+  .split, .pair { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@media (max-width: 640px) {
+  .page { padding: 0 16px 40px; }
+  .panel { padding: 20px 16px; margin-inline: -16px; border-radius: 0; }
+  .board th, .board td { padding: 2px 2px 2px 0; }
+  .board thead th:not(:first-child), .board td:last-child { padding-left: 6px; }
+  .board th:first-child { width: 24%; }
+  .board thead b { font-size: 0.8125rem; }
+  .board tbody th b { font-size: 0.875rem; }
+  .board .quiet { font-size: 0.75rem; }
+  .board .long { display: none; }
+  .pick { padding: 6px; }
+  .test > * { flex: 1 1 130px; }
+  .test input, .test select, .test button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <h1><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 19h6v-7h7V5h7" fill="none" stroke="var(--rule)" stroke-width="3"/></svg>Tradebot lab</h1>
+    <p class="quiet">Paper only. This page cannot place real orders.</p>
+  </header>
+  <main>
+    <section aria-labelledby="board-h">
+      <h2 id="board-h">What each rule holds now</h2>
+      <p class="quiet" id="board-note" role="status">Loading prices. The first run of the day takes a few seconds.</p>
+      <table class="board">
+        <thead><tr id="board-head"></tr></thead>
+        <tbody id="board"></tbody>
+      </table>
+    </section>
+
+    <section class="panel" aria-labelledby="title">
+      <form class="test" id="form">
+        <label>Ticker<br><input id="symbol" value="EUNL.DE" size="10" required maxlength="20" autocomplete="off" spellcheck="false"></label>
+        <label>Rule<br><select id="strategy"></select></label>
+        <label>Slippage per trade, %<br><input id="slippage" type="number" value="0.10" min="0" max="2" step="0.01" required></label>
+        <button class="act main" id="run">Run test</button>
+      </form>
+      <div id="detail">
+        <h2 id="title">Loading</h2>
+        <p class="lead" id="lead" role="status"></p>
+        <div class="split">
+          <div>
+            <div class="key"><span><i></i>This rule, after costs</span><span class="h"><i></i>Holding</span></div>
+            <div id="plot" tabindex="0" role="img" aria-label="History chart"></div>
+          </div>
+          <div>
+            <table class="figures">
+              <thead><tr><th>Compared</th><th>This rule</th><th>Holding</th></tr></thead>
+              <tbody id="figures"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="more">
+      <section aria-labelledby="months-h">
+        <h2 id="months-h">Returns by month</h2>
+        <p class="quiet">Percent, after costs. Blue months gained and red months lost.</p>
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="months-h"><table class="months" id="months"></table></div>
+      </section>
+      <section class="pair">
+        <div>
+          <h2 id="checks-h">Checks before real money</h2>
+          <p class="quiet" id="verdict"></p>
+          <ul class="checks" id="checks"></ul>
+        </div>
+        <div>
+          <h2>Paper log</h2>
+          <p class="quiet" id="log-note" role="status"></p>
+          <span class="meter days" aria-hidden="true"><i id="days"></i></span>
+          <button class="act" id="log-btn" type="button">Log today's position</button>
+          <div class="log"><table id="log"></table></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="quiet">Prices come from Yahoo Finance, which is free but unofficial and can contain errors. Results ignore taxes and assume cash earns nothing. This is research software, not investment advice.</footer>
+</div>
+<script>
+const NAMES = { "SXR8.DE": "S&P 500", "SXRV.DE": "Nasdaq 100", "EUNL.DE": "MSCI World", "4GLD.DE": "Gold", "IS04.DE": "US bonds 20y", "BTC-USD": "Bitcoin" };
+const RULES = {
+  regime_sma_vol: ["200-day trend", "Invested above the 200-day average, with less in rough markets"],
+  donchian_breakout_atr: ["Breakout", "Buys a new 55-day high and sells at a trailing stop"],
+  sma_crossover: ["Crossover", "Invested while the 50-day average is above the 200-day"],
+};
+const VERDICTS = {
+  REJECT_STAY_IN_RESEARCH: "Not good enough yet. Keep it in research.",
+  PAPER_FORWARD_TEST_CANDIDATE: "Worth following on paper. That does not mean profitable.",
+  ELIGIBLE_FOR_PERSONAL_MICRO_LIVE_REVIEW: "All checks passed. Review it by hand before any real decision.",
+};
+const $ = (id) => document.getElementById(id);
+const day = (d, opts = { day: "numeric", month: "long", year: "numeric" }) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" });
+const pct = (v, dp = 1) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(dp)}%`;
+const position = (w) => (w > 0 ? `${Math.round(w * 100)}%` : "Cash");
+
+// All text goes in as text nodes, so nothing from the server is ever read as HTML.
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) k === "onclick" ? (e.onclick = v) : e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+}
+async function api(url, options) {
+  const res = await fetch(url, options);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+/* Position board */
+$("board-head").append(h("th", {}, h("span", { class: "quiet" }, "Fund")),
+  ...Object.values(RULES).map(([name, about]) => h("th", { scope: "col" }, h("b", {}, name), h("span", { class: "quiet long" }, about))),
+  h("th", { scope: "col" }, h("b", {}, "Holding"), h("span", { class: "quiet long" }, "Buys once and never sells")));
+$("strategy").append(...Object.entries(RULES).map(([id, [name]]) => h("option", { value: id }, name)));
+
+async function loadBoard() {
+  try {
+    const { rows } = await api("/api/overview");
+    const dates = rows.filter((r) => r.date).map((r) => r.date).sort();
+    $("board-note").textContent = dates.length
+      ? `Share invested, with the 10-year yearly return below it. Closing prices from ${day(dates.at(-1))}. Select a position to see its history.`
+      : "No prices could be loaded. Check your internet connection and reload the page.";
+    $("board").replaceChildren(...rows.map((r) => h("tr", {},
+      h("th", { scope: "row" }, h("b", {}, NAMES[r.symbol] || r.symbol), h("span", { class: "quiet" }, r.symbol)),
+      ...(r.error ? [h("td", { colspan: 4, class: "quiet" }, r.error)] : [
+        ...Object.entries(r.strategies).map(([id, s]) => h("td", {}, h("button", {
+          class: "pick", type: "button", "data-pair": `${r.symbol} ${id}`,
+          "aria-label": `${NAMES[r.symbol] || r.symbol}, ${RULES[id][0]}: ${position(s.weight)}, ${pct(s.cagr_pct)} a year`,
+          onclick: () => { $("symbol").value = r.symbol; $("strategy").value = id; run(); $("detail").scrollIntoView(); },
+        }, h("span", { class: "num" }, position(s.weight)),
+          h("span", { class: "meter" }, h("i", { style: `width:${s.weight * 100}%` })),
+          h("span", { class: "quiet" }, pct(s.cagr_pct), h("span", { class: "long" }, " a year"))))),
+        h("td", {}, h("span", { class: "num" }, pct(r.hold_cagr_pct)), h("br"), h("span", { class: "quiet" }, "a year")),
+      ]))));
+    markPicked();
+  } catch (err) {
+    $("board-note").textContent = `The overview could not be loaded: ${err.message}`;
+  }
+}
+function markPicked() {
+  const pair = `${$("symbol").value.trim().toUpperCase()} ${$("strategy").value}`;
+  document.querySelectorAll(".pick").forEach((b) => b.setAttribute("aria-pressed", b.dataset.pair === pair));
+}
+
+/* Chart: growth, drop from peak and share invested on one shared time axis */
+let chart = null, at = null;
+function dropsOf(curve) {
+  let peak = 1;
+  return curve.map((v) => ((peak = Math.max(peak, v)), (v / peak - 1) * 100));
+}
+function longestBelowPeak(curve, dates) {
+  let peak = 1, since = Date.parse(dates[0]), longest = 0;
+  curve.forEach((v, i) => {
+    const now = Date.parse(dates[i]);
+    longest = Math.max(longest, now - since);
+    if (v >= peak) { peak = v; since = now; }
+  });
+  const months = longest / 86400000 / 30.44;
+  return months >= 24 ? `${(months / 12).toFixed(1)} years` : `${Math.round(months)} months`;
+}
+function draw() {
+  if (!chart) return;
+  const { dates, equity_curve: rule, benchmark_curve: hold, weight_curve: weight } = chart;
+  const n = dates.length, W = $("plot").clientWidth, H = 500, L = 46, R = W < 560 ? 8 : 56;
+  const x = (i) => L + (i / (n - 1)) * (W - L - R);
+  const line = (arr, y) => arr.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+
+  const logs = rule.concat(hold).map(Math.log), lo = Math.min(...logs), span = Math.max(0.02, Math.max(...logs) - lo);
+  const yG = (v) => 250 - ((Math.log(v) - lo) / span) * 218;
+  const growthTicks = [];
+  for (const v of [1, 2, 4, 8, 16, 32, 64, 128, 256, 0.5, 0.25, 0.125, 1.5, 3, 0.75, 1.25, 0.9, 1.1])
+    if (yG(v) >= 32 && yG(v) <= 250 && growthTicks.every((t) => Math.abs(yG(t) - yG(v)) >= 26)) growthTicks.push(v);
+
+  const ruleDrop = dropsOf(rule), holdDrop = dropsOf(hold), worst = Math.min(-1, ...ruleDrop, ...holdDrop);
+  const yD = (v) => 304 + (v / worst) * 92;
+  const step = [1, 2, 5, 10, 20, 40].find((s) => -worst / s < 4);
+  const dropTicks = [];
+  for (let v = 0; v >= worst; v -= step) dropTicks.push(v);
+
+  const yW = (w) => 470 - w * 34;
+  let band = `M${x(0)},${yW(0)}`;
+  weight.forEach((w, i) => { if (i && w !== weight[i - 1]) band += `H${x(i).toFixed(1)}V${yW(w)}`; });
+  band += `H${x(n - 1)}V${yW(0)}Z`;
+
+  const years = dates.map((d, i) => [d.slice(0, 4), i]).filter(([y, i]) => i && y !== dates[i - 1].slice(0, 4));
+  const skip = Math.ceil(46 / ((W - L - R) / Math.max(1, years.length)));
+  const ends = [[rule.at(-1), "var(--rule)"], [hold.at(-1), "var(--hold)"]];
+  const labelEnds = R > 40 && Math.abs(yG(ends[0][0]) - yG(ends[1][0])) >= 16;
+  const grid = (y, label) => `<path d="M${L},${y}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${label}</text>`;
+
+  $("plot").innerHTML = `<svg height="${H}" viewBox="0 0 ${W} ${H}" fill="none" stroke-linejoin="round" aria-hidden="true">
+    <text class="t" x="0" y="14">What 1.00 became</text>
+    ${growthTicks.map((v) => grid(yG(v), v)).join("")}
+    <path d="${line(hold, yG)}" stroke="var(--hold)" stroke-width="1.75"/>
+    <path d="${line(rule, yG)}" stroke="var(--rule)" stroke-width="2"/>
+    ${ends.map(([v, c]) => `<circle cx="${x(n - 1)}" cy="${yG(v)}" r="5" fill="${c}" stroke="var(--panel)" stroke-width="2"/>` +
+      (labelEnds ? `<text class="e" x="${W - R + 10}" y="${yG(v) + 4}">${v.toFixed(2)}</text>` : "")).join("")}
+    <text class="t" x="0" y="290">Drop from the last high</text>
+    ${dropTicks.map((v) => grid(yD(v), pct(v, 0))).join("")}
+    <path d="${line(ruleDrop, yD)}L${x(n - 1)},${yD(0)}L${x(0)},${yD(0)}Z" fill="var(--rule)" fill-opacity="0.12"/>
+    <path d="${line(holdDrop, yD)}" stroke="var(--hold)" stroke-width="1.25"/>
+    <path d="${line(ruleDrop, yD)}" stroke="var(--rule)" stroke-width="1.5"/>
+    <text class="t" x="0" y="426">Share invested, the rest in cash</text>
+    <path d="M${L},${yW(0)}H${W - R}" stroke="var(--line)"/><path d="${band}" fill="var(--rule)"/>
+    ${years.filter((_, k) => k % skip === 0).map(([y, i]) => `<text x="${x(i)}" y="490" text-anchor="middle">${y}</text>`).join("")}
+    <path id="hair" d="M0,24V470" stroke="var(--ink)" visibility="hidden"/></svg>`;
+  chart.x = x; chart.drops = [ruleDrop, holdDrop];
+  $("plot").append(h("div", { class: "tip", id: "tip", hidden: "" }));
+}
+function point(i) {
+  at = i == null ? null : Math.min(chart.dates.length - 1, Math.max(0, i));
+  $("tip").hidden = at == null;
+  $("hair").setAttribute("visibility", at == null ? "hidden" : "visible");
+  if (at == null) return;
+  const px = chart.x(at), right = px > $("plot").clientWidth / 2;
+  $("hair").setAttribute("transform", `translate(${px.toFixed(1)})`);
+  $("tip").style.left = right ? "auto" : `${px + 12}px`;
+  $("tip").style.right = right ? `${$("plot").clientWidth - px + 12}px` : "auto";
+  const row = (cls, curve, drop, name) => h("div", { class: cls }, h("i"), h("b", {}, curve[at].toFixed(2)), ` ${name}, ${pct(-drop[at])} below its high`);
+  $("tip").replaceChildren(day(chart.dates[at]),
+    row("", chart.equity_curve, chart.drops[0], "rule"), row("h", chart.benchmark_curve, chart.drops[1], "holding"),
+    chart.weight_curve[at] > 0 ? `${position(chart.weight_curve[at])} invested` : "In cash");
+}
+$("plot").addEventListener("pointermove", (e) => {
+  if (!chart) return;
+  const x0 = chart.x(0), x1 = chart.x(chart.dates.length - 1);
+  point(Math.round(((e.clientX - $("plot").getBoundingClientRect().left - x0) / (x1 - x0)) * (chart.dates.length - 1)));
+});
+$("plot").addEventListener("pointerleave", () => chart && point(null));
+$("plot").addEventListener("blur", () => chart && point(null));
+$("plot").addEventListener("keydown", (e) => {
+  const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!move || !chart) return;
+  e.preventDefault();
+  point((at ?? chart.dates.length - 1) + move * (e.shiftKey ? 21 : 1));
+});
+new ResizeObserver(() => { if (chart && $("plot").clientWidth !== chart.width) { chart.width = $("plot").clientWidth; draw(); } }).observe($("plot"));
+
+/* Everything about the selected pair */
+function show(r, note) {
+  const m = r.full_metrics, name = NAMES[r.symbol] || r.symbol, rule = RULES[r.strategy][0];
+  const month = { month: "long", year: "numeric" };
+  $("title").textContent = `${name}, ${rule}`;
+  $("lead").textContent = `This rule is ${r.current_target_weight > 0 ? `${position(r.current_target_weight)} invested` : "in cash"} now. ` +
+    `From ${day(r.start_date, month)} to ${day(r.end_date, month)}, it turned 1.00 into ${r.equity_curve.at(-1).toFixed(2)}, and holding turned it into ${r.benchmark_curve.at(-1).toFixed(2)}. ` +
+    `Its worst drop was ${pct(-m.max_drawdown_pct)}, against ${pct(-r.benchmark_max_dd_pct)} for holding.` +
+    (r.eu_tag.startsWith("US_ETF") ? " This fund is US-listed, so EU accounts usually cannot buy it." : "");
+  $("plot").setAttribute("aria-label", `${name}, ${rule}. Use the left and right arrow keys to read values.`);
+  chart = r; chart.width = $("plot").clientWidth;
+  draw();
+
+  $("figures").replaceChildren(...[
+    ["Return per year", pct(m.cagr_pct), pct(r.benchmark_cagr_pct)],
+    ["Worst drop", pct(-m.max_drawdown_pct), pct(-r.benchmark_max_dd_pct)],
+    ["Longest wait for a new high", longestBelowPeak(r.equity_curve, r.dates), longestBelowPeak(r.benchmark_curve, r.dates)],
+    ["Return for the risk (Sharpe)", m.sharpe.toFixed(2), r.benchmark_sharpe.toFixed(2)],
+    ["Days invested", pct(m.exposure_pct, 0), "100%"],
+    ["Finished trades", m.trade_count, "None"],
+    ["Trades that made money", m.trade_count ? pct(m.win_rate_pct, 0) : "None yet", "None"],
+    ["On paper so far", r.forward_days ? pct(r.forward_return_pct, 2) : "Not started", r.forward_days ? pct(r.forward_benchmark_return_pct, 2) : "Not started"],
+  ].map(([k, a, b]) => h("tr", {}, h("th", { scope: "row" }, k), h("td", {}, a), h("td", {}, b))));
+
+  const cal = r.calendar_returns, hold = r.benchmark_calendar_returns;
+  const years = Object.keys(cal).filter((k) => k.length === 4).sort().reverse();
+  const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+  const cell = (v) => {
+    if (v === undefined) return h("td");
+    const mix = Math.round(Math.min(Math.abs(v) / 10, 1) * 55);
+    return h("td", { class: "cell", style: `background:color-mix(in oklab, var(--${v < 0 ? "loss" : "gain"}) ${mix}%, var(--flat))` }, v.toFixed(1).replace("-", "−"));
+  };
+  $("months").replaceChildren(
+    h("thead", {}, h("tr", {}, h("th", {}, "Year"), ...months.map((k) => h("th", { scope: "col" }, day(`2000-${k}-01`, { month: "short" }))),
+      h("th", { class: "sum", scope: "col" }, "This rule"), h("th", { class: "sum", scope: "col" }, "Holding"))),
+    h("tbody", {}, ...years.map((y) => h("tr", {}, h("th", { scope: "row" }, y), ...months.map((k) => cell(cal[`${y}-${k}`])),
+      h("td", { class: "sum" }, pct(cal[y])), h("td", { class: "sum" }, pct(hold[y]))))));
+
+  const passed = r.promotion_gates.filter((g) => g.passed).length;
+  $("checks-h").textContent = `${passed} of ${r.promotion_gates.length} checks passed`;
+  $("verdict").textContent = VERDICTS[r.verdict];
+  $("checks").replaceChildren(...r.promotion_gates.map((g) => {
+    const li = h("li", { class: g.passed ? "ok" : "" }, h("span"), h("b", {}, g.name), h("span", {}, g.passed ? "Passed" : "Not yet"), h("span", { class: "quiet" }, g.detail));
+    li.firstChild.innerHTML = `<svg viewBox="0 0 18 18" aria-hidden="true"><path d="${g.passed ? "M3 9.5l4 4 8-9" : "M4 4l10 10M14 4L4 14"}"/></svg>`;
+    return li;
+  }));
+
+  $("log-note").textContent = note || (r.signals.length
+    ? `Day ${r.signals.length} of 90 for this pair. Logged days are never changed.`
+    : "Nothing logged for this pair yet. Log a position to start the 90-day count.");
+  $("days").style.width = `${Math.min(100, (r.signals.length / 90) * 100)}%`;
+  $("log").replaceChildren(...[...r.signals].reverse().map((s) =>
+    h("tr", {}, h("th", { scope: "row" }, day(s.signal_date)), h("td", {}, position(s.target_weight)), h("td", {}, `at ${s.ref_close.toFixed(2)}`))));
+}
+
+let latest = 0;
+async function run(note) {
+  const mine = ++latest;
+  markPicked();
+  $("detail").classList.add("busy"); $("more").classList.add("busy"); $("run").disabled = true;
+  try {
+    const q = new URLSearchParams({ symbol: $("symbol").value.trim(), strategy: $("strategy").value, slippage: $("slippage").value * 100 });
+    const r = await api(`/api/backtest?${q}`);
+    if (mine === latest) show(r, note);
+  } catch (err) {
+    if (mine === latest) $("lead").textContent = `That test did not run: ${err.message} The results below are from the previous test.`;
+  } finally {
+    if (mine === latest) { $("detail").classList.remove("busy"); $("more").classList.remove("busy"); $("run").disabled = false; }
+  }
+}
+$("form").addEventListener("submit", (e) => { e.preventDefault(); run(); });
+$("log-btn").addEventListener("click", async () => {
+  $("log-btn").disabled = true;
+  try {
+    const { is_new, row } = await api("/api/paper-step", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol: chart.symbol, strategy: chart.strategy }),
+    });
+    await run(is_new ? `Logged ${day(row.signal_date)}.` : `${day(row.signal_date)} was already logged, so nothing changed.`);
+  } catch (err) {
+    $("log-note").textContent = `The position was not logged: ${err.message}`;
+  } finally {
+    $("log-btn").disabled = false;
+  }
+});
+
+loadBoard();
+run();
+</script>
+</body>
+</html>

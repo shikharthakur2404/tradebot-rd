@@ -96,37 +96,19 @@ class BacktestReport:
     benchmark_cagr_pct: float
     benchmark_max_dd_pct: float
     benchmark_sharpe: float
+    forward_days: int
+    forward_return_pct: float
+    forward_benchmark_return_pct: float
     promotion_gates: list[GateCheck]
     verdict: str
     dates: list[str]
     equity_curve: list[float]
     benchmark_curve: list[float]
     drawdown_curve: list[float]
+    weight_curve: list[float]
+    calendar_returns: dict[str, float]
+    benchmark_calendar_returns: dict[str, float]
     trades: list[TradeRecord]
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "symbol": self.symbol,
-            "eu_tag": self.eu_tag,
-            "strategy": self.strategy,
-            "start_date": self.start_date,
-            "end_date": self.end_date,
-            "bars": self.bars,
-            "current_regime": self.current_regime,
-            "current_target_weight": self.current_target_weight,
-            "slippage_bps_side": self.slippage_bps_side,
-            "fee_bps_side": self.fee_bps_side,
-            "full_metrics": self.full_metrics.to_dict(),
-            "is_metrics": self.is_metrics.to_dict(),
-            "oos_metrics": self.oos_metrics.to_dict(),
-            "benchmark_cagr_pct": self.benchmark_cagr_pct,
-            "benchmark_max_dd_pct": self.benchmark_max_dd_pct,
-            "benchmark_sharpe": self.benchmark_sharpe,
-            "promotion_gates": [g.to_dict() for g in self.promotion_gates],
-            "verdict": self.verdict,
-            "dates": self.dates,
-            "equity_curve": self.equity_curve,
-            "benchmark_curve": self.benchmark_curve,
-            "drawdown_curve": self.drawdown_curve,
-            "trades": [t.to_dict() for t in self.trades],
-        }
+        return asdict(self)

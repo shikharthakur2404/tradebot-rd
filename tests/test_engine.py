@@ -6,10 +6,11 @@ import math
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from tradebot_rd import OHLCVBar
-from tradebot_rd.data import parse_yahoo_chart_json
-from tradebot_rd.engine import run_strategy, simulate_weights
+from tradebot_rd.data import fetch_symbol_bars, parse_yahoo_chart_json
+from tradebot_rd.engine import calendar_returns, forward_metrics, run_strategy, simulate_weights, summarize_symbol
 from tradebot_rd.ledger import PaperLedger
 from tradebot_rd.stats import deflated_sharpe_ratio, monte_carlo_bootstrap
 
@@ -89,8 +90,58 @@ def test_monte_carlo_and_sqlite_ledger(tmp_path: Path) -> None:
     ledger = PaperLedger(tmp_path / "paper.db")
     ledger.log_signal("2026-12-20", "SPY", "regime_sma_vol", "RISK_ON", 1.0, 600.0, slippage_bps=10.0)
     ledger.log_signal("2026-12-21", "SPY", "regime_sma_vol", "RISK_ON", 0.8, 605.0, slippage_bps=10.0)
-    assert ledger.unique_forward_days("SPY", "regime_sma_vol") == 2
+    assert not ledger.log_signal("2026-12-21", "SPY", "regime_sma_vol", "CASH_DEFENSE", 0.0, 999.0)  # no rewriting history
+    assert [s["target_weight"] for s in ledger.signals_for("spy", "regime_sma_vol")] == [1.0, 0.8]
     rows = ledger.list_signals()
     assert rows[0]["simulated_fill"] > rows[0]["ref_close"]
     csv_out = ledger.export_csv(tmp_path / "out.csv")
     assert csv_out.is_file()
+
+
+def test_unfinished_session_is_left_out() -> None:
+    day = 86_400
+    payload = {
+        "chart": {
+            "result": [
+                {
+                    "meta": {"currentTradingPeriod": {"regular": {"start": 10 * day, "end": 11 * day - 60}}},
+                    "timestamp": [9 * day, 10 * day],
+                    "indicators": {"quote": [{"close": [1.0, 2.0]}]},
+                }
+            ]
+        }
+    }
+    assert len(parse_yahoo_chart_json(payload, now=10.5 * day)) == 1
+    assert len(parse_yahoo_chart_json(payload, now=11.5 * day)) == 2
+
+
+@pytest.mark.parametrize("symbol", ["..\\..\\evil", "../evil", "SPY?x=1", ""])
+def test_symbol_cannot_escape_cache_folder(symbol: str, tmp_path: Path) -> None:
+    with pytest.raises(ValueError):
+        fetch_symbol_bars(symbol, cache_dir=tmp_path)
+
+
+def test_forward_result_uses_logged_weights_from_the_next_day() -> None:
+    bars = [OHLCVBar(f"2026-01-0{i + 1}", c, c, c, c, 1.0) for i, c in enumerate([50.0, 100.0, 110.0, 121.0, 60.5])]
+    signals = [
+        {"signal_date": "2026-01-02", "target_weight": 1.0},  # 01-03 not logged: the position is held
+        {"signal_date": "2026-01-04", "target_weight": 0.0},
+    ]
+    paper, hold = forward_metrics(bars, signals, friction_unit=0.0)
+    assert paper.total_return_pct == 21.0  # +10% twice, out before the crash, nothing from before the first log
+    assert hold.total_return_pct == -39.5
+    assert forward_metrics(bars, [], friction_unit=0.0)[0].total_return_pct == 0
+
+
+def test_calendar_returns_compound_within_each_month_and_year() -> None:
+    dates = ["2025-12-30", "2025-12-31", "2026-01-02", "2026-02-02"]
+    got = calendar_returns(dates, np.array([0.1, 0.1, -0.5, 1.0]))
+    assert got == {"2025-12": 21.0, "2025": 21.0, "2026-01": -50.0, "2026": 0.0, "2026-02": 100.0}
+
+
+def test_overview_agrees_with_the_full_report() -> None:
+    bars = _make_synthetic_bars(400)
+    row = summarize_symbol("EUNL.DE", bars)
+    rep = run_strategy("EUNL.DE", "sma_crossover", bars)
+    assert row["strategies"]["sma_crossover"] == {"weight": rep.current_target_weight, "cagr_pct": rep.full_metrics.cagr_pct}
+    assert row["hold_cagr_pct"] == rep.benchmark_cagr_pct
