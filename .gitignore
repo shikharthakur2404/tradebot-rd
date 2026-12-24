@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/cache/
+data/paper_ledger.db
+reports/
+.DS_Store
