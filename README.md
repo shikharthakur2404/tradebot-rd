@@ -30,6 +30,21 @@ New to this? Open the guide at the top of the page, and point at any **?** for a
 
 It follows your system's light or dark mode and loads nothing from the internet except prices.
 
+## Your paper log is protected
+
+- After every `paper-step`, the log is copied to the folder `tradebot-backup` in your home folder.
+- If the log ever loses days, that copy is left alone and the lab tells you how to restore it.
+- A price that looks false is not logged. The last logged position is held for that day.
+
+The copy is on the same computer. Now and then, copy it to a USB stick or a cloud folder too.
+
+## Security
+
+- The dashboard answers only on this computer, only under its own address, and cannot place orders.
+- It needs no password, API key or account, so there is nothing to steal except the paper log.
+- The page may contact only this lab. Prices come from Yahoo Finance over an encrypted connection.
+- Never put broker logins or API keys into this project.
+
 ## Commands
 
 Set the path once per terminal: `$env:PYTHONPATH="src"` in PowerShell, `export PYTHONPATH=src` on macOS/Linux.
@@ -55,9 +70,10 @@ Default symbols are Xetra listings in EUR (`SXR8.DE`, `SXRV.DE`, `EUNL.DE`, `4GL
 
 ## Known limits
 
-- Yahoo Finance is free but unofficial: it can change, fail or contain wrong prices. `EQQQ.DE` has false prices, so the lab uses `SXRV.DE`.
+- Yahoo Finance is free but unofficial: it can change, fail or contain wrong prices. Days without any trade are left out, because their prices can be false.
 - Cash earns 0% and taxes are ignored.
 - `PAPER_FORWARD_TEST_CANDIDATE` means "worth following on paper", not "profitable".
+- More weak spots, and what to do about them: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 
 ## Credits
 

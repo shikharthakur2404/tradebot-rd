@@ -13,7 +13,7 @@ import numpy as np
 from tradebot_rd.dashboard import start_dashboard
 from tradebot_rd.data import DEFAULT_UNIVERSE, align_bars_by_date, fetch_symbol_bars
 from tradebot_rd.engine import N_TRIALS, STRATEGIES, run_strategy
-from tradebot_rd.ledger import PaperLedger, log_today
+from tradebot_rd.ledger import BACKUP_PATH, PaperLedger, log_today
 from tradebot_rd.stats import compute_metrics
 from tradebot_rd.strategies import compute_dual_momentum_weights
 
@@ -126,6 +126,14 @@ def _cmd_paper_step(args: argparse.Namespace) -> int:
                 f"({days}/90 days){'' if is_new else ' already logged'}"
             )
     print(f"Ledger -> {ledger.export_csv(root / 'reports' / 'paper_ledger.csv')}")
+    if not ledger.backup(BACKUP_PATH):
+        print(
+            "WARNING: the backup holds logged days that this log has lost, so the backup was left alone.\n"
+            f"  To restore them, close the lab and copy {BACKUP_PATH}\n  over {ledger.db_path}",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"Backup -> {BACKUP_PATH}")
     return failed
 
 

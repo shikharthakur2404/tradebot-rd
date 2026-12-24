@@ -8,8 +8,15 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+import numpy as np
+
+from tradebot_rd import OHLCVBar
 from tradebot_rd.data import fetch_symbol_bars
 from tradebot_rd.engine import strategy_signal
+
+BACKUP_PATH = Path.home() / "tradebot-backup" / "paper_ledger.db"
+# Times the usual daily move. On 2016-2026 prices this blocks no real day of the default funds and two of Bitcoin.
+MAX_MOVE = 8.0
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS paper_signals (
@@ -89,6 +96,16 @@ class PaperLedger:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def backup(self, path: Path) -> bool:
+        """Copy the log to path. False, leaving that copy alone, if it holds days this log has lost."""
+        saved = PaperLedger(path)
+        keys = [{(r["signal_date"], r["symbol"], r["strategy"]) for r in x.list_signals(-1)} for x in (saved, self)]
+        if not keys[0] <= keys[1]:
+            return False
+        with self._connect() as source, saved._connect() as target:
+            source.backup(target)
+        return True
+
     def export_csv(self, out_path: Path) -> Path:
         rows = self.list_signals(limit=100_000)
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -110,11 +127,23 @@ class PaperLedger:
         return out_path
 
 
+def check_last_price(bars: list[OHLCVBar]) -> None:
+    """Refuse a last price that looks false, because a logged day is never changed."""
+    closes = np.array([b.close for b in bars[-62:]], dtype=float)
+    moves = closes[1:] / closes[:-1] - 1.0
+    if len(moves) > 1 and abs(moves[-1]) > MAX_MOVE * moves[:-1].std():
+        raise ValueError(
+            f"{bars[-1].date} was not logged. The price moved {moves[-1]:+.1%}, far more than usual, "
+            "so it may be an error. The last logged position is held."
+        )
+
+
 def log_today(
     ledger: PaperLedger, cache_dir: Path, symbol: str, strategy: str, slippage_bps: float = 10.0
 ) -> tuple[bool, dict[str, Any]]:
     """Log the signal from the latest finished session -> (newly logged?, latest logged row)."""
     bars = fetch_symbol_bars(symbol, cache_dir=cache_dir, max_cache_age_hours=1.0)
+    check_last_price(bars)
     weights, regimes = strategy_signal(symbol, strategy, bars)
     is_new = ledger.log_signal(
         signal_date=bars[-1].date,

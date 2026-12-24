@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import numpy as np
 import pytest
@@ -27,7 +27,7 @@ from tradebot_rd.engine import (
     strategy_signal,
     summarize_symbol,
 )
-from tradebot_rd.ledger import PaperLedger
+from tradebot_rd.ledger import PaperLedger, check_last_price
 from tradebot_rd.stats import deflated_sharpe_ratio, monte_carlo_bootstrap
 
 
@@ -112,6 +112,14 @@ def test_monte_carlo_and_sqlite_ledger(tmp_path: Path) -> None:
     assert rows[0]["simulated_fill"] > rows[0]["ref_close"]
     csv_out = ledger.export_csv(tmp_path / "out.csv")
     assert csv_out.is_file()
+
+
+def test_days_without_any_trade_are_left_out() -> None:
+    quote = {"open": [10.0, 13.0], "high": [11.0, 13.0], "low": [9.0, 13.0], "close": [10.0, 13.0], "volume": [500, 0]}
+    payload = {"chart": {"result": [{"timestamp": [86_400, 172_800], "indicators": {"quote": [quote]}}]}}
+    assert [b.close for b in parse_yahoo_chart_json(payload)] == [10.0]
+    quote["volume"] = [0, 0]  # a mutual fund never reports volume
+    assert len(parse_yahoo_chart_json(payload)) == 2
 
 
 def test_unfinished_session_is_left_out() -> None:
@@ -203,6 +211,32 @@ def test_dashboard_starts_and_reports_errors(tmp_path: Path) -> None:
         except URLError:
             time.sleep(0.1)
     assert "Tradebot lab" in page
-    with pytest.raises(HTTPError) as err:
-        urlopen(f"{url}/api/backtest?symbol=../evil", timeout=5)
-    assert "Invalid symbol" in err.value.read().decode("utf-8")
+    for path, host, message in [
+        ("/api/backtest?symbol=../evil", "localhost", "Invalid symbol"),
+        ("/api/backtest?slippage=nan", "127.0.0.1", "Slippage must be"),
+        ("/api/overview", "evil.example", "Open the lab at"),  # DNS rebinding
+    ]:
+        with pytest.raises(HTTPError) as err:
+            urlopen(Request(url + path, headers={"Host": host}), timeout=5)
+        assert message in err.value.read().decode("utf-8")
+    with pytest.raises(RuntimeError, match="in use"):
+        start_dashboard(tmp_path, port, False)
+
+
+def test_backup_is_never_replaced_by_a_log_that_lost_days(tmp_path: Path) -> None:
+    log, copy = PaperLedger(tmp_path / "log.db"), tmp_path / "safe" / "copy.db"
+    log.log_signal("2026-01-02", "SPY", "sma_crossover", "RISK_ON", 1.0, 100.0)
+    assert log.backup(copy)
+    log.log_signal("2026-01-05", "SPY", "sma_crossover", "RISK_ON", 1.0, 101.0)
+    assert log.backup(copy) and len(PaperLedger(copy).list_signals()) == 2
+    fresh = PaperLedger(tmp_path / "new.db")
+    fresh.log_signal("2026-01-06", "SPY", "sma_crossover", "RISK_ON", 1.0, 102.0)
+    assert not fresh.backup(copy) and len(PaperLedger(copy).list_signals()) == 2
+
+
+def test_false_last_price_is_refused() -> None:
+    bars = _make_synthetic_bars(100)
+    check_last_price(bars)
+    false_close = bars[-1].close * 1.13
+    with pytest.raises(ValueError, match="was not logged"):
+        check_last_price([*bars[:-1], OHLCVBar(bars[-1].date, false_close, false_close, false_close, false_close, 1.0)])
