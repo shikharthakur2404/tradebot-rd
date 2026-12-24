@@ -138,7 +138,37 @@ button:disabled { opacity: 0.55; cursor: progress; }
 .log th, .log td { padding: 8px 0; border-top: 1px solid var(--line); }
 .log td { text-align: right; }
 .days { margin: 16px 0; }
-footer { margin-top: 56px; max-width: 75ch; }
+/* Penny */
+.penny { position: fixed; right: 20px; bottom: 20px; z-index: 5; display: grid; justify-items: end; gap: 12px; pointer-events: none; }
+.penny > * { pointer-events: auto; }
+.coin { position: relative; width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--ground); cursor: pointer; }
+.coin i { position: absolute; top: 22px; left: 19px; width: 7px; height: 13px; border-radius: 4px; background: var(--ground); transform: translate(var(--x, 0), var(--y, 0)); }
+.coin i + i { left: 34px; }
+.coin.talking { box-shadow: 0 0 0 4px var(--ground), 0 0 0 8px var(--ink); }
+.teaser { max-width: 300px; padding: 12px 16px; border: 0; border-radius: 14px 14px 2px 14px; background: var(--ink); color: var(--panel); font: inherit; font-size: 0.9375rem; text-align: left; cursor: pointer; }
+.chat { width: min(380px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 120px)); display: flex; flex-direction: column; border-radius: 14px 14px 2px 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(0 20 30 / 0.22); }
+.chat[hidden], .teaser[hidden] { display: none; }
+.chat header { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px 20px; }
+.chat h2 { font-size: 1.125rem; margin-right: auto; }
+.chat header button { height: 34px; margin: 0; padding: 0 12px; font-size: 0.875rem; }
+.chat header button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.said { overflow-y: auto; padding: 4px 20px 12px; display: grid; gap: 12px; align-content: start; }
+.said p { overflow-wrap: anywhere; }
+.said .me { justify-self: end; max-width: 85%; padding: 6px 12px; border-radius: 12px 12px 2px 12px; background: var(--ground); }
+.asks { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 12px; }
+.asks button { padding: 5px 11px; border: 1px solid var(--line); border-radius: 16px; background: none; color: var(--ink); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.asks button:hover { border-color: var(--ink); }
+.chat form { display: flex; gap: 8px; padding: 12px 16px 16px 20px; border-top: 1px solid var(--line); }
+.chat input { flex: 1; min-width: 0; margin: 0; }
+.chat form button { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .coin i { transition: transform 0.15s; animation: blink 6s infinite; }
+  .coin.talking { animation: talk 1.2s ease-in-out infinite; }
+  @keyframes blink { 0%, 95%, 100% { scale: 1 1; } 97.5% { scale: 1 0.1; } }
+  @keyframes talk { 50% { box-shadow: 0 0 0 4px var(--ground), 0 0 0 5px var(--ink); } }
+}
+
+footer { padding-bottom: 72px; margin-top: 56px; max-width: 75ch; }
 
 @media (max-width: 940px) {
   .split, .pair { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -159,6 +189,7 @@ footer { margin-top: 56px; max-width: 75ch; }
   .pick { padding: 6px; }
   .test > * { flex: 1 1 130px; }
   .test input, .test select, .test button { width: 100%; }
+  .penny { right: 12px; bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
@@ -180,6 +211,7 @@ footer { margin-top: 56px; max-width: 75ch; }
           <li><b>Select a position.</b> The chart shows how that rule would have done. Amber is the rule. Grey is holding, which means buying once and doing nothing.</li>
           <li><b>Ask one question: did the rule beat holding?</b> If it did not earn more or fall much less, it was not worth the effort.</li>
           <li><b>Try it yourself.</b> The practice round further down lets you decide month by month on real prices, with the dates hidden.</li>
+          <li><b>Ask Penny.</b> She sits in the corner, tells you what changed and explains every number and word on this page.</li>
           <li><b>Let the paper log fill up.</b> Each trading day adds one entry. After 90 days you have a fair test on prices nobody had seen before.</li>
         </ol>
         <p class="quiet">Point at, tap or tab to any question mark for an explanation.</p>
@@ -285,6 +317,23 @@ footer { margin-top: 56px; max-width: 75ch; }
   <footer class="quiet">Prices come from Yahoo Finance, which is free but unofficial and can contain errors. Results ignore taxes and assume cash earns nothing. This is research software, not investment advice.</footer>
   <div id="help" popover="manual"></div>
 </div>
+<div class="penny">
+  <section class="chat" id="chat" role="dialog" aria-labelledby="penny-h" hidden>
+    <header>
+      <h2 id="penny-h">Penny</h2>
+      <button class="act" id="voice" type="button" aria-pressed="false" hidden>Read aloud</button>
+      <button class="act" id="penny-close" type="button">Close</button>
+    </header>
+    <div class="said" id="said" role="log" tabindex="0" aria-label="Conversation with Penny"></div>
+    <div class="asks" id="asks"></div>
+    <form id="ask">
+      <input id="question" aria-label="Ask Penny" placeholder="Ask about a fund, a rule or a word" maxlength="200" autocomplete="off">
+      <button class="act main">Ask</button>
+    </form>
+  </section>
+  <button class="teaser" id="teaser" type="button" hidden></button>
+  <button class="coin" id="coin" type="button" aria-label="Talk to Penny" aria-expanded="false" aria-controls="chat"><i></i><i></i></button>
+</div>
 <script>
 const NAMES = { "SXR8.DE": "S&P 500", "SXRV.DE": "Nasdaq 100", "EUNL.DE": "MSCI World", "4GLD.DE": "Gold", "IS04.DE": "US bonds 20y", "BTC-USD": "Bitcoin" };
 const RULES = {
@@ -359,6 +408,7 @@ async function api(url, options) {
 }
 
 /* Position board */
+let board = null;
 $("board-head").append(h("th", {}, h("span", { class: "quiet" }, "Fund")),
   ...Object.values(RULES).map(([name, about, more]) => h("th", { scope: "col" }, h("b", {}, name, help(more)), h("span", { class: "quiet long" }, about))),
   h("th", { scope: "col" }, h("b", {}, "Holding", help(HOLDING_HELP)), h("span", { class: "quiet long" }, "Buys once and never sells")));
@@ -366,7 +416,8 @@ $("strategy").append(...Object.entries(RULES).map(([id, [name]]) => h("option", 
 
 async function loadBoard() {
   try {
-    const { rows, last_logged: [logged] } = await api("/api/overview");
+    const { rows, log } = await api("/api/overview"), logged = log.last;
+    board = { rows, log };
     const dates = rows.filter((r) => r.date).map((r) => r.date).sort();
     $("board-note").textContent = dates.length
       ? `Share invested, with the average return per year below it. Closing prices from ${day(dates.at(-1))}. Select a position to see its history.`
@@ -384,8 +435,10 @@ async function loadBoard() {
         h("td", {}, h("span", { class: "num" }, pct(r.hold_cagr_pct)), h("br"), h("span", { class: "quiet" }, "a year")),
       ]))));
     const behind = logged && dates.length ? (Date.parse(dates.at(-1)) - Date.parse(logged)) / 86400000 : 0;
-    $("fresh").className = behind > 4 ? "alert" : "quiet";
-    $("fresh").textContent = !logged ? "The paper log is empty. Start the lab with the launcher to log today's positions."
+    const lost = log.backup_rows > log.rows;
+    $("fresh").className = lost || behind > 4 ? "alert" : "quiet";
+    $("fresh").textContent = lost ? "The backup holds more entries than the paper log. Do not delete the tradebot-backup folder. Start the launcher, and its window shows how to restore them."
+      : !logged ? "The paper log is empty. Start the lab with the launcher to log today's positions."
       : behind > 4 ? `The paper log stopped on ${day(logged)}. Start the lab with the launcher to continue it.`
       : `The paper log is up to date. Last entry: ${day(logged)}.`;
     markPicked();
@@ -661,9 +714,9 @@ async function run(note) {
   try {
     const q = new URLSearchParams({ symbol: $("symbol").value.trim(), strategy: $("strategy").value, slippage: $("slippage").value * 100 });
     const r = await api(`/api/backtest?${q}`);
-    if (mine === latest) show(r, note);
+    if (mine === latest) { delete $("detail").dataset.failed; show(r, note); }
   } catch (err) {
-    if (mine === latest) $("lead").textContent = `That test did not run: ${err.message} The results below are from the previous test.`;
+    if (mine === latest) $("detail").dataset.failed = "yes", $("lead").textContent = `That test did not run: ${err.message} The results below are from the previous test.`;
   } finally {
     if (mine === latest) { $("detail").classList.remove("busy"); $("more").classList.remove("busy"); $("run").disabled = false; }
   }
@@ -685,8 +738,178 @@ $("log-btn").addEventListener("click", async () => {
   }
 });
 
-loadBoard();
-run();
+/* Penny answers only from the numbers and explanations on this page. No AI, and nothing leaves this computer. */
+const FUND_WORDS = { "SXR8.DE": ["500", "sp500", "american"], "SXRV.DE": ["nasdaq", "technology", "tech"], "EUNL.DE": ["world", "msci"], "4GLD.DE": ["gold"], "IS04.DE": ["bonds", "bond"], "BTC-USD": ["bitcoin", "crypto", "btc"] };
+const RULE_WORDS = { regime_sma_vol: ["trend", "200"], donchian_breakout_atr: ["breakout", "55"], sma_crossover: ["crossover", "50"] };
+const SAME_WORD = { drawdown: "drop", crash: "drop", volatility: "risk", profit: "return", fee: "slippage", fees: "slippage", costs: "slippage", luck: "lucky", percent: "holds" };
+const ASKS = ["What changed?", "Why this position?", "Did any rule beat holding?", "How is the paper log?", "Start a practice round"];
+let moved = null;  // null on the very first visit
+
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length];
+}
+// Forgives typing mistakes: one letter in short words, two in long ones, none in very short ones.
+const near = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && a[0] === b[0] && distance(a, b) <= (b.length > 6 ? 2 : 1));
+const wordsOf = (text) => (text.toLowerCase().match(/[a-z0-9]+/g) || []).map((w) => SAME_WORD[w] || w);
+const pairName = (symbol, id) => `${NAMES[symbol] || symbol}, ${RULES[id][0]}`;
+const pairs = () => board.rows.filter((r) => r.date).flatMap((r) => Object.entries(r.strategies).map(([id, s]) => ({ symbol: r.symbol, id, weight: s.weight, ahead: s.cagr_pct > r.hold_cagr_pct })));
+
+function noticeChanges() {
+  let before = null;
+  try { before = JSON.parse(localStorage.getItem("penny")); } catch { /* unreadable: treat as a first visit */ }
+  const now = Object.fromEntries(pairs().map((p) => [`${p.symbol} ${p.id}`, p.weight]));
+  if (before) moved = pairs().filter((p) => (before[`${p.symbol} ${p.id}`] ?? p.weight) !== p.weight).map((p) => ({ ...p, from: before[`${p.symbol} ${p.id}`] }));
+  localStorage.setItem("penny", JSON.stringify(now));
+}
+const tellChanges = () => !moved ? "This is your first visit, so I have nothing to compare yet. From now on I remember what each rule holds."
+  : !moved.length ? "No rule has changed its position since your last visit."
+  : `${moved.length === 1 ? "One rule has" : `${moved.length} rules have`} changed since your last visit. ` +
+    moved.slice(0, 3).map((p) => `${pairName(p.symbol, p.id)} went from ${position(p.from).toLowerCase()} to ${position(p.weight).toLowerCase()}.`).join(" ") + (moved.length > 3 ? ` And ${moved.length - 3} more.` : "");
+function tellLog() {
+  const { last, days, rows, backup_rows: saved } = board.log;
+  if (saved > rows) return "Careful: your backup holds more entries than the paper log, so the log has lost some. Do not delete the tradebot-backup folder. Start the launcher, and its window shows how to restore them.";
+  if (!last) return "The paper log is still empty. Start the lab with the launcher to log today's positions.";
+  if ($("fresh").className === "alert") return $("fresh").textContent;
+  return `The paper log has entries for ${days} ${days === 1 ? "day" : "days"}, the last one for ${day(last)}. ` +
+    (saved === rows ? "It is backed up." : "The backup is a little behind, and the next daily run updates it.") + " A rule needs 90 logged days before you can judge it.";
+}
+function tellBest() {
+  const all = pairs(), ahead = all.filter((p) => p.ahead), funds = [...new Set(ahead.map((p) => NAMES[p.symbol] || p.symbol))];
+  return ahead.length ? `${ahead.length} of ${all.length} pairs earned more than holding over the whole history, only on ${funds.join(" and ")}. Everywhere else, buying once and doing nothing earned more.`
+    : "No. On every fund here, buying once and doing nothing earned more than each rule.";
+}
+function tellWhy() {
+  const price = chart.benchmark_curve, w = chart.current_target_weight, owns = w > 0, name = pairName(chart.symbol, chart.strategy);
+  if (price.length < 200) return `${name}: ${RULES[chart.strategy][2]}`;
+  const mean = (n) => price.slice(-n).reduce((a, b) => a + b) / n, gap = (a, b) => pct(Math.abs(a / b - 1) * 100), side = owns ? "above" : "below";
+  const so = owns ? `so the rule is ${position(w)} invested` : "so the rule waits in cash";
+  if (chart.strategy === "regime_sma_vol") return `${name}: the price is ${gap(price.at(-1), mean(200))} ${side} its 200-day average, ${so}.${owns && w < 1 ? " It does not go to 100% because the price has been swinging a lot lately." : ""}`;
+  if (chart.strategy === "sma_crossover") return `${name}: the average of the last 50 days is ${gap(mean(50), mean(200))} ${side} the average of the last 200, ${so}.`;
+  return owns ? `${name}: it bought at a new 55-day high, and the price has not fallen back far enough to sell. It is ${position(w)} invested, so that one bad trade stays small.`
+    : `${name}: it buys only at a new 55-day high. The last price is ${pct(Math.max(0, 1 - price.at(-1) / Math.max(...price.slice(-56, -1))) * 100)} below the highest close of that time, ${so}.`;
+}
+function tellRisk() {
+  const [start, monthly] = ["start", "monthly"].map((id) => Math.max(0, Number($(id).value) || 0));
+  const fall = (curve) => euro(account(curve, chart.dates, start, monthly).worst);
+  return `${pairName(chart.symbol, chart.strategy)}: the worst drop was ${pct(-chart.full_metrics.max_drawdown_pct)}, against ${pct(-chart.benchmark_max_dd_pct)} for holding. ` +
+    `With ${euro(start)} at the start and ${euro(monthly)} a month, the account once fell by ${fall(chart.equity_curve)} with the rule and by ${fall(chart.benchmark_curve)} by holding. It could be worse in future.`;
+}
+function tellWord(words) {
+  const skip = new Set(["what", "is", "the", "a", "an", "does", "mean", "this", "of", "to", "in", "it", "for", "my", "me", "i", "do", "how", "explain", "tell", "about", "and", "was", "that", "you", "your", "can", "please", "are"]);
+  const wanted = words.filter((w) => !skip.has(w));
+  const terms = [...document.querySelectorAll(".help")].map((b) => {
+    const term = b.parentElement.textContent.replace(/\?$/, "");
+    return { term, text: b.getAttribute("aria-description"), hits: wanted.filter((w) => wordsOf(term).some((t) => near(w, t))).length };
+  });
+  const best = terms.sort((a, b) => b.hits - a.hits || a.term.length - b.term.length)[0];
+  return best && best.hits ? `${best.term}: ${best.text}` : null;
+}
+
+async function answer(text) {
+  if (!board || !chart) return "I could not load the numbers. Check your internet connection and reload the page.";
+  const words = wordsOf(text), has = (...list) => list.some((k) => words.some((w) => near(w, k)));
+  const find = (map) => Object.keys(map).find((k) => has(...map[k]));
+  const fund = find(FUND_WORDS), rule = find(RULE_WORDS), why = has("why", "reason", "because");
+  if (!why && has("buy", "sell", "invest", "predict", "forecast", "tomorrow", "rich", "rise", "advice", "recommend"))
+    return `I can't tell you what to buy or where prices will go. Nobody knows that. I only report what the rules do with pretend money. What I can tell you: ${tellBest()}`;
+  if (has("practice", "practise", "game", "play", "round")) { startGame(); $("game-h").scrollIntoView(); return "Here is a new round. The dates are hidden, so trust your own judgement. I will not give hints."; }
+  const news = has("changed", "change", "new", "news", "different", "yesterday");
+  if (has("explain", "mean", "means", "meaning") || (/^\s*what('?s| is| are)\b/i.test(text) && !news && !has("best", "doing", "penny") && !/\byou\b/i.test(text))) {
+    if (fund && !rule) return FUND_HELP[fund];
+    if (rule && !fund) return `${RULES[rule][0]}: ${RULES[rule][2]}`;
+    const found = !fund && tellWord(words);
+    if (found) return found;
+  }
+  if (fund || rule) {
+    if (fund) $("symbol").value = fund;
+    if (rule) $("strategy").value = rule;
+    await run();
+    if ($("detail").dataset.failed) return $("lead").textContent;
+    $("detail").scrollIntoView();
+    return why ? tellWhy() : `${pairName(chart.symbol, chart.strategy)}. ${$("lead").textContent}`;
+  }
+  if (why) return tellWhy();
+  if (news) return tellChanges();
+  if (has("log", "backup", "logged", "entries")) return tellLog();
+  if (has("best", "beat", "better", "winner", "worth")) return tellBest();
+  if (has("lose", "loss", "risk", "danger", "safe", "worst")) return tellRisk();
+  if (has("hello", "hi", "hey", "morning", "evening", "status", "briefing", "update")) return briefing();
+  if (has("thanks", "thank", "thx", "bye")) return "You're welcome. I'll keep counting.";
+  if (has("who", "help", "penny") || /what (are|can) you/i.test(text)) return "I'm Penny. I read the numbers on this page for you. I'm not an AI: I follow fixed rules, so I can't make numbers up, but I only understand questions about this lab. Try one of the buttons, or ask about a word such as slippage.";
+  return tellWord(words) || "I don't know that one. I only know this lab. Ask me about a fund, a rule, or a word on this page, or use one of the buttons.";
+}
+const greeting = () => {
+  const hour = new Date().getHours();
+  return `${hour >= 5 && hour < 12 ? "Good morning." : hour >= 12 && hour < 18 ? "Good afternoon." : "Good evening."} ${moved ? tellChanges() : "I'm Penny, and I keep an eye on this lab for you."}`;
+};
+function briefing() {
+  const all = pairs(), owning = all.filter((p) => p.weight > 0).length;
+  return `${greeting()} ${owning} of ${all.length} rules own something right now, and the others wait in cash. ${tellLog()}`;
+}
+
+/* Voice: only voices installed on this computer, because online voices send the text away */
+const voiceFor = () => { const local = speechSynthesis.getVoices().filter((v) => v.localService && v.lang.startsWith("en")); return local.find((v) => v.lang.endsWith("GB")) || local[0]; };
+const showVoice = () => { $("voice").hidden = !voiceFor(); };
+function speak(text) {
+  speechSynthesis.cancel();
+  if ($("voice").getAttribute("aria-pressed") !== "true" || !voiceFor()) return;
+  const line = new SpeechSynthesisUtterance(text.replaceAll("−", "minus "));
+  line.voice = voiceFor();
+  line.onstart = () => $("coin").classList.add("talking");
+  line.onend = line.onerror = () => $("coin").classList.remove("talking");
+  speechSynthesis.speak(line);
+}
+if ("speechSynthesis" in window) {
+  showVoice(); speechSynthesis.addEventListener("voiceschanged", showVoice);
+  $("voice").setAttribute("aria-pressed", localStorage.getItem("voice") === "on");
+}
+$("voice").addEventListener("click", () => {
+  const on = $("voice").getAttribute("aria-pressed") !== "true";
+  $("voice").setAttribute("aria-pressed", on); localStorage.setItem("voice", on ? "on" : "off");
+  speak(on ? $("said").lastElementChild.textContent : "");
+});
+
+function say(text, short = text) {
+  $("said").append(h("p", {}, text));
+  $("said").scrollTop = $("said").scrollHeight;
+  $("teaser").textContent = short;
+  if ($("chat").hidden) $("teaser").hidden = false;
+}
+async function ask(text) {
+  if (!text.trim()) return;
+  $("said").append(h("p", { class: "me" }, text));
+  const reply = await answer(text);
+  if (innerWidth < 640 && /^(Here is a new round|.*This rule is)/.test(reply)) openPenny(false);  // on phones, uncover what she opened
+  say(reply); speak(reply);
+}
+function openPenny(open) {
+  $("chat").hidden = !open; $("teaser").hidden = true;
+  $("coin").setAttribute("aria-expanded", open);
+  if (open) { $("said").scrollTop = $("said").scrollHeight; $("question").focus(); }
+  else if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+$("asks").append(...ASKS.map((q) => h("button", { type: "button", onclick: () => ask(q) }, q)));
+$("coin").addEventListener("click", () => openPenny($("chat").hidden));
+$("teaser").addEventListener("click", () => openPenny(true));
+$("penny-close").addEventListener("click", () => { openPenny(false); $("coin").focus(); });
+$("chat").addEventListener("keydown", (e) => { if (e.key === "Escape") { openPenny(false); $("coin").focus(); } });
+$("ask").addEventListener("submit", (e) => { e.preventDefault(); const q = $("question").value; $("question").value = ""; ask(q); });
+addEventListener("pointermove", (e) => {
+  const c = $("coin").getBoundingClientRect(), look = (d) => `${Math.max(-4, Math.min(4, d / 60))}px`;
+  $("coin").style.setProperty("--x", look(e.clientX - c.left - 30)); $("coin").style.setProperty("--y", look(e.clientY - c.top - 30));
+}, { passive: true });
+
+Promise.all([loadBoard(), run()]).then(() => {
+  if (!board || !chart) return say("I could not load the numbers. Check your internet connection and reload the page.");
+  noticeChanges();
+  say(briefing(), $("fresh").className === "alert" ? tellLog() : `${greeting()} Ask me anything about this page.`);
+});
 </script>
 </body>
 </html>
