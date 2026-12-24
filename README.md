@@ -68,3 +68,5 @@ The monthly returns table and the drop-from-high view follow the report layout m
 ```
 python -m pytest
 ```
+
+GitHub also runs them on macOS and Windows for every pull request.

@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import math
+import socket
+import threading
+import time
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 
 import numpy as np
 import pytest
 
 from tradebot_rd import OHLCVBar
+from tradebot_rd.dashboard import start_dashboard
 from tradebot_rd.data import fetch_symbol_bars, parse_yahoo_chart_json
 from tradebot_rd.engine import (
     FIRST_BAR,
@@ -182,3 +188,21 @@ def test_nearby_settings_are_compared_over_the_same_days() -> None:
     assert [r["days"] for r in got["rows"]] == [100, 150, 200, 250, 300]
     assert got["rows"][2]["cagr_pct"] == want.full_metrics.cagr_pct
     assert got["hold_cagr_pct"] == want.benchmark_cagr_pct
+
+
+def test_dashboard_starts_and_reports_errors(tmp_path: Path) -> None:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    threading.Thread(target=start_dashboard, args=(tmp_path, port, False), daemon=True).start()
+    url, page = f"http://127.0.0.1:{port}", ""
+    for _ in range(100):
+        try:
+            page = urlopen(url, timeout=5).read().decode("utf-8")
+            break
+        except URLError:
+            time.sleep(0.1)
+    assert "Tradebot lab" in page
+    with pytest.raises(HTTPError) as err:
+        urlopen(f"{url}/api/backtest?symbol=../evil", timeout=5)
+    assert "Invalid symbol" in err.value.read().decode("utf-8")
