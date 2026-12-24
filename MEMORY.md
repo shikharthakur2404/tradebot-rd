@@ -27,35 +27,35 @@
 
 | Symbol | Strategy | CAGR % | Max DD % | Sharpe | OOS % | DSR | MC p95 DD | Current Regime (Weight) | Verdict |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
-| **SXR8.DE** *(S&P 500)* | `buy_and_hold` | 13.63 | -33.78 | 0.87 | +78.67 | 0.810 | -42.49 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **SXR8.DE** *(S&P 500)* | `regime_sma_vol` | 6.53 | -22.14 | 0.64 | +50.19 | 0.569 | -36.55 | `VOL_REDUCED` (0.6x) | `REJECT_STAY_IN_RESEARCH` |
-| **SXR8.DE** *(S&P 500)* | `donchian_breakout_atr` | 1.89 | -5.30 | 0.46 | +7.58 | 0.351 | -17.02 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
-| **SXR8.DE** *(S&P 500)* | `sma_crossover` | 7.17 | -33.78 | 0.56 | +50.04 | 0.468 | -46.95 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **SXRV.DE** *(Nasdaq 100)* | `buy_and_hold` | 18.92 | -31.33 | 0.96 | +91.99 | 0.879 | -47.59 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **SXRV.DE** *(Nasdaq 100)* | `regime_sma_vol` | 9.07 | -22.49 | 0.76 | +37.86 | 0.710 | -37.32 | `VOL_REDUCED` (0.4x) | `REJECT_STAY_IN_RESEARCH` |
-| **SXRV.DE** *(Nasdaq 100)* | `donchian_breakout_atr` | 0.85 | -8.74 | 0.21 | +8.12 | 0.123 | -23.73 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
-| **SXRV.DE** *(Nasdaq 100)* | `sma_crossover` | 13.42 | -28.38 | 0.80 | +58.00 | 0.747 | -47.68 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **EUNL.DE** *(MSCI World)* | `buy_and_hold` | 11.84 | -33.63 | 0.81 | +72.66 | 0.757 | -42.62 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **EUNL.DE** *(MSCI World)* | `regime_sma_vol` | 3.86 | -24.18 | 0.42 | +40.88 | 0.308 | -40.01 | `VOL_REDUCED` (0.6x) | `REJECT_STAY_IN_RESEARCH` |
-| **EUNL.DE** *(MSCI World)* | `donchian_breakout_atr` | 0.62 | -6.79 | 0.18 | +2.78 | 0.099 | -20.72 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
-| **EUNL.DE** *(MSCI World)* | `sma_crossover` | 4.56 | -33.63 | 0.41 | +46.23 | 0.288 | -49.49 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **4GLD.DE** *(Gold)* | `buy_and_hold` | 11.87 | -30.28 | 0.82 | +92.55 | 0.769 | -39.87 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **4GLD.DE** *(Gold)* | `regime_sma_vol` | 8.33 | -20.58 | 0.83 | +87.75 | 0.783 | -29.10 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **4GLD.DE** *(Gold)* | `donchian_breakout_atr` | 3.66 | -10.00 | 0.75 | +19.70 | 0.692 | -16.49 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
-| **4GLD.DE** *(Gold)* | `sma_crossover` | 10.29 | -22.17 | 0.81 | +92.90 | 0.763 | -35.74 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **IS04.DE** *(20y US bonds)* | `buy_and_hold` | -1.15 | -47.19 | -0.01 | -6.54 | 0.030 | -64.95 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **IS04.DE** *(20y US bonds)* | `regime_sma_vol` | -1.09 | -37.76 | -0.09 | -22.87 | 0.016 | -47.66 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **IS04.DE** *(20y US bonds)* | `donchian_breakout_atr` | 0.54 | -11.67 | 0.16 | -6.00 | 0.090 | -18.99 | `BREAKOUT_LONG` (0.6x) | `REJECT_STAY_IN_RESEARCH` |
-| **IS04.DE** *(20y US bonds)* | `sma_crossover` | 2.07 | -22.93 | 0.26 | -14.29 | 0.152 | -38.13 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **BTC-USD** *(Bitcoin)* | `buy_and_hold` | 48.48 | -83.40 | 0.93 | +53.11 | 0.858 | -93.47 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **BTC-USD** *(Bitcoin)* | `regime_sma_vol` | 9.16 | -19.28 | 0.83 | +19.63 | 0.782 | -33.01 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
-| **BTC-USD** *(Bitcoin)* | `donchian_breakout_atr` | 8.90 | -9.04 | 1.22 | +23.93 | 0.982 | -17.15 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
-| **BTC-USD** *(Bitcoin)* | `sma_crossover` | 28.98 | -69.34 | 0.75 | -18.93 | 0.693 | -90.34 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **SXR8.DE** *(S&P 500)* | `buy_and_hold` | 14.75 | -33.78 | 0.91 | +74.94 | 0.815 | -41.92 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **SXR8.DE** *(S&P 500)* | `regime_sma_vol` | 7.10 | -22.14 | 0.67 | +47.05 | 0.569 | -36.38 | `VOL_REDUCED` (0.6x) | `REJECT_STAY_IN_RESEARCH` |
+| **SXR8.DE** *(S&P 500)* | `donchian_breakout_atr` | 2.02 | -5.30 | 0.47 | +10.37 | 0.344 | -17.05 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
+| **SXR8.DE** *(S&P 500)* | `sma_crossover` | 7.80 | -33.78 | 0.58 | +46.91 | 0.468 | -47.03 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **SXRV.DE** *(Nasdaq 100)* | `buy_and_hold` | 19.47 | -31.33 | 0.96 | +87.21 | 0.855 | -47.83 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **SXRV.DE** *(Nasdaq 100)* | `regime_sma_vol` | 9.88 | -22.49 | 0.79 | +35.06 | 0.710 | -36.49 | `VOL_REDUCED` (0.4x) | `REJECT_STAY_IN_RESEARCH` |
+| **SXRV.DE** *(Nasdaq 100)* | `donchian_breakout_atr` | 1.38 | -6.92 | 0.33 | +9.97 | 0.201 | -21.20 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
+| **SXRV.DE** *(Nasdaq 100)* | `sma_crossover` | 14.64 | -28.38 | 0.83 | +54.07 | 0.747 | -46.87 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **EUNL.DE** *(MSCI World)* | `buy_and_hold` | 12.51 | -33.63 | 0.83 | +70.45 | 0.744 | -42.72 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **EUNL.DE** *(MSCI World)* | `regime_sma_vol` | 4.19 | -24.18 | 0.44 | +39.07 | 0.308 | -39.99 | `VOL_REDUCED` (0.6x) | `REJECT_STAY_IN_RESEARCH` |
+| **EUNL.DE** *(MSCI World)* | `donchian_breakout_atr` | 0.66 | -6.79 | 0.18 | +5.76 | 0.097 | -20.58 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
+| **EUNL.DE** *(MSCI World)* | `sma_crossover` | 4.95 | -33.63 | 0.42 | +44.36 | 0.288 | -50.30 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **4GLD.DE** *(Gold)* | `buy_and_hold` | 12.91 | -30.28 | 0.86 | +87.98 | 0.777 | -38.50 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **4GLD.DE** *(Gold)* | `regime_sma_vol` | 9.07 | -20.58 | 0.87 | +92.47 | 0.783 | -29.09 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **4GLD.DE** *(Gold)* | `donchian_breakout_atr` | 4.14 | -10.00 | 0.82 | +20.62 | 0.733 | -15.41 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
+| **4GLD.DE** *(Gold)* | `sma_crossover` | 11.21 | -22.17 | 0.85 | +93.97 | 0.763 | -35.80 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **IS04.DE** *(20y US bonds)* | `buy_and_hold` | -0.71 | -47.19 | 0.03 | +2.63 | 0.038 | -63.12 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **IS04.DE** *(20y US bonds)* | `regime_sma_vol` | -1.18 | -37.76 | -0.10 | -22.87 | 0.016 | -48.38 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **IS04.DE** *(20y US bonds)* | `donchian_breakout_atr` | 0.76 | -11.67 | 0.22 | -6.00 | 0.117 | -18.15 | `BREAKOUT_LONG` (0.6x) | `REJECT_STAY_IN_RESEARCH` |
+| **IS04.DE** *(20y US bonds)* | `sma_crossover` | 2.24 | -22.93 | 0.27 | -14.29 | 0.152 | -38.60 | `RISK_ON` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **BTC-USD** *(Bitcoin)* | `buy_and_hold` | 37.31 | -83.40 | 0.81 | +82.16 | 0.738 | -94.34 | `ALWAYS_LONG` (1.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **BTC-USD** *(Bitcoin)* | `regime_sma_vol` | 9.71 | -19.28 | 0.85 | +31.98 | 0.782 | -33.67 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
+| **BTC-USD** *(Bitcoin)* | `donchian_breakout_atr` | 8.12 | -9.04 | 1.15 | +25.17 | 0.962 | -16.65 | `CASH_FLAT` (0.0x) | `PAPER_FORWARD_TEST_CANDIDATE` |
+| **BTC-USD** *(Bitcoin)* | `sma_crossover` | 30.89 | -69.34 | 0.77 | -3.55 | 0.693 | -90.51 | `CASH_DEFENSE` (0.0x) | `REJECT_STAY_IN_RESEARCH` |
 | **Dual Momentum** *(SXR8/SXRV/EUNL/4GLD, from 2017-06)* | `dual_momentum_rotation` | 12.46 | -28.38 | 0.74 | — | 0.671 | — | Active: `EUNL.DE` (1.0x) | Trails SXR8.DE buy & hold (14.25 CAGR, 0.89 Sharpe) |
 
-> **Key Honest Finding:** On the stock-index ETFs, gold and Bitcoin, **no strategy earned more than simply holding**. They lowered the worst drop, mostly by being in cash. `BTC-USD donchian_breakout_atr` is the only pair above DSR 0.95 (Sharpe `1.22`, MaxDD `-9.04%`), but it grew 1.00 to about 2.3 while holding grew it to about 52. No pair has passed the 90-day forward gate.
+> **Key Honest Finding:** On the stock funds, gold and Bitcoin, **no strategy earned more than simply holding**. On the three stock funds no rule was ahead over any 5-year stretch, and none of the nearby settings beat holding. The rules did lower the worst drop, mostly by being in cash. On US bonds, which lost money, two of the three rules did better than holding. `BTC-USD donchian_breakout_atr` is the only pair above DSR 0.95, but it grew 1.00 to 2.09 while holding grew it to 20.10. No pair has passed the 90-day forward gate.
 >
-> Numbers from before 2026-12-24 are not comparable: DSR used a smaller trial count, Monte Carlo ran 2,000 paths, and the symbols were US-listed.
+> Results start after the first 200 trading days. Earlier numbers are not comparable: holding had a head start of about 9 months while the rules waited for their averages.
 
 ## 5. Session Log
 - **2026-12-19:** Completed [`TRADEBOT_DEEP_RESEARCH.md`](TRADEBOT_DEEP_RESEARCH.md) (22 Reddit threads + MDN/Medium/HN/TRM Labs scam audit).
@@ -64,3 +64,4 @@
 - **2026-12-24 (Daily log automated):** Windows scheduled task `Tradebot paper log` runs `paper-step` at 19:00 daily on the Windows PC (after the Xetra close; a missed run starts when the PC is next on). Forward day 1 = 2026-12-23, 18 pairs logged.
 - **2026-12-24 (Dashboard redesign + repo survey):** Checked public repos before adding anything. Took report ideas (no code) from QuantStats and pyfolio-reloaded (Apache-2.0). Not used: backtesting.py (AGPL-3.0), Freqtrade (GPL-3.0, live trading), VectorBT (Commons Clause), Nautilus Trader and Qlib (far larger than needed), Lightweight Charts (200 KB plus a required TradingView link, and the built-in SVG chart covers the need). The page now lives in `src/tradebot_rd/dashboard.html`. Design rule: amber is only ever the rule, slate is only ever holding. Reports now carry every day (no downsampling), monthly returns and the invested share. 13/13 tests passing.
 - **2026-12-24 (Beginner help):** Readers may be new to trading, so the dashboard has a "New here?" guide and a `?` on every term. New terms on the page need one too: add `data-help` in the HTML or call `help(text)`.
+- **2026-12-24 (Beginner tools + fair start):** Research first (sources in `TRADEBOT_DEEP_RESEARCH.md`, section 7). Fixed an unfair comparison: results now start at `FIRST_BAR`, when every rule can act. Added the start-date test, the nearby-settings test, the euro view, the practice round and a warning when the paper log stops. Left out on purpose: German tax estimates (sources were incomplete for gold, Bitcoin and loss offsetting) and interest on cash (a search summary put the effect at about 1 point; the source itself could not be opened). 16/16 tests passing.

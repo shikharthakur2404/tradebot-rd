@@ -100,6 +100,22 @@ button:disabled { opacity: 0.55; cursor: progress; }
 .figures td, .figures thead th:not(:first-child) { text-align: right; padding-left: 16px; white-space: nowrap; }
 .figures td:nth-child(2) { font-weight: 600; }
 
+/* Euros, honesty checks and practice */
+.money { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-top: 16px; }
+.money input { width: 130px; }
+.plain { margin-top: 12px; }
+.plain th, .plain td { padding: 9px 0; border-top: 1px solid var(--line); }
+.plain thead th { border-top: 0; font-size: 0.875rem; color: var(--ink-2); vertical-align: bottom; }
+.plain td, .plain thead th:not(:first-child) { text-align: right; padding-left: 16px; }
+.plain .now th, .plain .now td { font-weight: 600; }
+.plain .meter { width: 90px; margin: 4px 0 0 auto; }
+.narrow { max-width: 620px; }
+.say { margin-top: 12px; max-width: 65ch; }
+#game-plot { margin-top: 16px; }
+#game-plot svg { display: block; width: 100%; }
+.moves { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.alert { color: var(--bad); font-weight: 600; }
+
 /* Months */
 .scroll { overflow-x: auto; margin-top: 16px; }
 .months { min-width: 760px; font-size: 0.875rem; border-collapse: separate; border-spacing: 2px; }
@@ -163,6 +179,7 @@ footer { margin-top: 56px; max-width: 75ch; }
           <li><b>Read the table.</b> It shows what each rule would own right now. 60% means 60% in the fund and 40% in cash.</li>
           <li><b>Select a position.</b> The chart shows how that rule would have done. Amber is the rule. Grey is holding, which means buying once and doing nothing.</li>
           <li><b>Ask one question: did the rule beat holding?</b> If it did not earn more or fall much less, it was not worth the effort.</li>
+          <li><b>Try it yourself.</b> The practice round further down lets you decide month by month on real prices, with the dates hidden.</li>
           <li><b>Let the paper log fill up.</b> Each trading day adds one entry. After 90 days you have a fair test on prices nobody had seen before.</li>
         </ol>
         <p class="quiet">Point at, tap or tab to any question mark for an explanation.</p>
@@ -175,6 +192,7 @@ footer { margin-top: 56px; max-width: 75ch; }
         <thead><tr id="board-head"></tr></thead>
         <tbody id="board"></tbody>
       </table>
+      <p class="quiet" id="fresh" role="status"></p>
     </section>
 
     <section class="panel" aria-labelledby="title">
@@ -203,6 +221,46 @@ footer { margin-top: 56px; max-width: 75ch; }
     </section>
 
     <div id="more">
+      <section aria-labelledby="money-h">
+        <h2 id="money-h" data-help="The same history as above, shown as an amount of money. Nothing here is real money, and the past does not repeat exactly.">What it would mean in euros</h2>
+        <div class="money">
+          <label>Start with, €<br><input id="start" type="number" min="0" max="10000000" step="1" value="1000"></label>
+          <label>Add every month, €<br><input id="monthly" type="number" min="0" max="100000" step="1" value="50"></label>
+        </div>
+        <table class="plain narrow">
+          <thead><tr><th>Outcome</th><th>This rule</th><th>Holding</th></tr></thead>
+          <tbody id="money"></tbody>
+        </table>
+        <p class="quiet say" id="money-note"></p>
+      </section>
+      <section class="pair">
+        <div>
+          <h2 data-help="One start date can flatter a rule by luck. This looks at every possible stretch of 1, 3 and 5 years in the history. A worst case above zero means that even the worst stretch made money. The stretches overlap, so treat the numbers as a rough picture.">Was it a lucky start?</h2>
+          <table class="plain">
+            <thead><tr><th>If you had stayed for</th><th>Rule was ahead</th><th>Worst case, rule</th><th>Worst case, holding</th></tr></thead>
+            <tbody id="starts"></tbody>
+          </table>
+          <p class="say" id="starts-say"></p>
+        </div>
+        <div>
+          <h2 data-help="A sound rule should work about as well with slightly different settings. If only one exact number works, the good result was probably luck. Do not pick the best row: that is how people fool themselves.">Does it need the exact setting?</h2>
+          <table class="plain">
+            <thead><tr><th>Setting</th><th>Return per year</th><th>Worst drop</th></tr></thead>
+            <tbody id="settings"></tbody>
+          </table>
+          <p class="say" id="settings-say"></p>
+        </div>
+      </section>
+      <section aria-labelledby="game-h">
+        <h2 id="game-h" data-help="You see six months of real prices for the fund selected above, with the dates hidden. Then you decide 24 times, once per month. Each change costs 0.15%, like in the tests.">Practice: own it or wait?</h2>
+        <p class="say" id="game-say" role="status">Decide month by month whether to own the fund or wait in cash. At the end you see how you did against doing nothing.</p>
+        <div id="game-plot"></div>
+        <div class="moves">
+          <button class="act main" type="button" id="game-start">Start a round</button>
+          <button class="act" type="button" id="game-own" hidden>Own it next month</button>
+          <button class="act" type="button" id="game-wait" hidden>Wait in cash next month</button>
+        </div>
+      </section>
       <section aria-labelledby="months-h">
         <h2 id="months-h" data-help="Each box is one month. 2.0 means the rule gained 2% in that month. 0.0 usually means it was in cash.">Returns by month</h2>
         <p class="quiet">Percent, after costs. Blue months gained and red months lost.</p>
@@ -308,10 +366,10 @@ $("strategy").append(...Object.entries(RULES).map(([id, [name]]) => h("option", 
 
 async function loadBoard() {
   try {
-    const { rows } = await api("/api/overview");
+    const { rows, last_logged: [logged] } = await api("/api/overview");
     const dates = rows.filter((r) => r.date).map((r) => r.date).sort();
     $("board-note").textContent = dates.length
-      ? `Share invested, with the 10-year yearly return below it. Closing prices from ${day(dates.at(-1))}. Select a position to see its history.`
+      ? `Share invested, with the average return per year below it. Closing prices from ${day(dates.at(-1))}. Select a position to see its history.`
       : "No prices could be loaded. Check your internet connection and reload the page.";
     $("board").replaceChildren(...rows.map((r) => h("tr", {},
       h("th", { scope: "row" }, h("b", {}, NAMES[r.symbol] || r.symbol, ...(FUND_HELP[r.symbol] ? [help(FUND_HELP[r.symbol])] : [])), h("span", { class: "quiet" }, r.symbol)),
@@ -325,6 +383,11 @@ async function loadBoard() {
           h("span", { class: "quiet" }, pct(s.cagr_pct), h("span", { class: "long" }, " a year"))))),
         h("td", {}, h("span", { class: "num" }, pct(r.hold_cagr_pct)), h("br"), h("span", { class: "quiet" }, "a year")),
       ]))));
+    const behind = logged && dates.length ? (Date.parse(dates.at(-1)) - Date.parse(logged)) / 86400000 : 0;
+    $("fresh").className = behind > 4 ? "alert" : "quiet";
+    $("fresh").textContent = !logged ? "The paper log is empty. Start the lab with the launcher to log today's positions."
+      : behind > 4 ? `The paper log stopped on ${day(logged)}. Start the lab with the launcher to continue it.`
+      : `The paper log is up to date. Last entry: ${day(logged)}.`;
     markPicked();
   } catch (err) {
     $("board-note").textContent = `The overview could not be loaded: ${err.message}`;
@@ -427,7 +490,7 @@ $("plot").addEventListener("keydown", (e) => {
   e.preventDefault();
   point((at ?? chart.dates.length - 1) + move * (e.shiftKey ? 21 : 1));
 });
-new ResizeObserver(() => { if (chart && $("plot").clientWidth !== chart.width) { chart.width = $("plot").clientWidth; draw(); } }).observe($("plot"));
+new ResizeObserver(() => { if (chart && $("plot").clientWidth !== chart.width) { chart.width = $("plot").clientWidth; draw(); drawGame(); } }).observe($("plot"));
 
 /* Everything about the selected pair */
 function show(r, note) {
@@ -454,6 +517,10 @@ function show(r, note) {
     ["Trades that made money", m.trade_count ? pct(m.win_rate_pct, 0) : "None yet", "None", "The share of finished trades that ended with a gain. Less than half can still work if the gains are bigger than the losses."],
     ["On paper so far", r.forward_days ? pct(r.forward_return_pct, 2) : "Not started", r.forward_days ? pct(r.forward_benchmark_return_pct, 2) : "Not started", "The result since the paper log began. This is the fairest test, because the rule was fixed before these prices existed."],
   ].map(([k, a, b, more]) => h("tr", {}, h("th", { scope: "row" }, k, help(more)), h("td", {}, a), h("td", {}, b))));
+
+  showMoney();
+  showHonesty(r);
+  resetGame();
 
   const cal = r.calendar_returns, hold = r.benchmark_calendar_returns;
   const years = Object.keys(cal).filter((k) => k.length === 4).sort().reverse();
@@ -485,6 +552,106 @@ function show(r, note) {
   $("log").replaceChildren(...[...r.signals].reverse().map((s) =>
     h("tr", {}, h("th", { scope: "row" }, day(s.signal_date)), h("td", {}, position(s.target_weight)), h("td", {}, `at ${s.ref_close.toFixed(2)}`))));
 }
+
+/* In euros: the start amount plus a payment on the first trading day of each new month */
+const euro = (v) => v.toLocaleString("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+function account(curve, dates, start, monthly) {
+  let value = start, paid = start, high = start, worst = 0;
+  for (let i = 1; i < curve.length; i++) {
+    value *= curve[i] / curve[i - 1];
+    if (dates[i].slice(0, 7) !== dates[i - 1].slice(0, 7)) { value += monthly; paid += monthly; }
+    high = Math.max(high, value);
+    worst = Math.max(worst, high - value);
+  }
+  return { value, paid, worst };
+}
+function showMoney() {
+  if (!chart) return;
+  const [start, monthly] = ["start", "monthly"].map((id) => Math.max(0, Number($(id).value) || 0));
+  const rule = account(chart.equity_curve, chart.dates, start, monthly), hold = account(chart.benchmark_curve, chart.dates, start, monthly);
+  $("money").replaceChildren(...[
+    ["You paid in", rule.paid, hold.paid, "Your start amount plus every monthly payment."],
+    ["You ended with", rule.value, hold.value, "What the account was worth on the last day."],
+    ["Biggest fall on the way", rule.worst, hold.worst, "The most the account ever dropped below its earlier high, in euros. Ask yourself if you would have stayed calm."],
+  ].map(([k, a, b, more]) => h("tr", {}, h("th", { scope: "row" }, k, help(more)), h("td", {}, euro(a)), h("td", {}, euro(b)))));
+  $("money-note").textContent = `From ${day(chart.dates[0], { month: "long", year: "numeric" })} on. Taxes are not included, and rules that sell often usually pay them earlier.` +
+    (chart.symbol.endsWith(".DE") ? "" : " This price may not be in euros, so a real result would also move with the exchange rate.");
+}
+["start", "monthly"].forEach((id) => $(id).addEventListener("input", showMoney));
+
+/* Honesty checks */
+function showHonesty(r) {
+  $("starts").replaceChildren(...r.start_dates.map((s) => h("tr", {}, h("th", { scope: "row" }, `${s.years} ${s.years === 1 ? "year" : "years"}`),
+    h("td", {}, `${pct(s.rule_ahead_pct, 0)} of the time`, h("span", { class: "meter", "aria-hidden": "true" }, h("i", { style: `width:${s.rule_ahead_pct}%` }))),
+    h("td", {}, pct(s.rule_worst_pct, 0)), h("td", {}, pct(s.hold_worst_pct, 0)))));
+  const longest = r.start_dates.at(-1);
+  $("starts-say").textContent = !longest ? "There is not enough history for this test."
+    : `Over ${longest.years} ${longest.years === 1 ? "year" : "years"}, the rule finished ahead of holding from ${pct(longest.rule_ahead_pct, 0)} of all start dates.`;
+
+  const rows = r.settings ? r.settings.rows : [], used = { regime_sma_vol: 200, donchian_breakout_atr: 55, sma_crossover: 200 }[r.strategy];
+  const unit = { regime_sma_vol: "-day average", donchian_breakout_atr: "-day high", sma_crossover: "-day slow average" }[r.strategy];
+  $("settings").replaceChildren(...rows.map((s) => h("tr", { class: s.days === used ? "now" : "" },
+    h("th", { scope: "row" }, `${s.days}${unit}${s.days === used ? " (used here)" : ""}`), h("td", {}, pct(s.cagr_pct)), h("td", {}, pct(-s.max_drawdown_pct)))));
+  const all = rows.map((s) => s.cagr_pct), beat = all.filter((v) => v > (r.settings || {}).hold_cagr_pct).length;
+  $("settings-say").textContent = !rows.length ? "There is not enough history for this test."
+    : `These settings earned between ${pct(Math.min(...all))} and ${pct(Math.max(...all))} a year. Holding earned ${pct(r.settings.hold_cagr_pct)} over the same days, and ${beat === 0 ? "no setting" : `${beat} of ${rows.length}`} beat it.`;
+}
+
+/* Practice round on a random stretch of the selected fund */
+const ROUND = 24, CONTEXT = 6;
+let game = null, rounds = 0, wins = 0;
+function resetGame() {
+  game = null;
+  $("game-plot").replaceChildren();
+  $("game-start").hidden = false; $("game-own").hidden = $("game-wait").hidden = true;
+  $("game-start").textContent = "Start a round";
+}
+function startGame() {
+  const { dates } = chart, months = (Date.parse(dates.at(-1)) - Date.parse(dates[0])) / 86400000 / 30.44;
+  const step = Math.round(dates.length / months), room = dates.length - 1 - step * (ROUND + CONTEXT);
+  if (room < 1) { $("game-say").textContent = "This fund has too little history for a practice round. Pick another one."; return; }
+  const from = Math.floor(Math.random() * room);
+  game = { step, from, begin: from + step * CONTEXT, now: from + step * CONTEXT, value: 100, owned: [] };
+  $("game-start").hidden = true; $("game-own").hidden = $("game-wait").hidden = false;
+  $("game-say").textContent = `Month 1 of ${ROUND}. You have 100 in cash. The line shows the last six months. What do you do?`;
+  drawGame();
+}
+function decide(own) {
+  const price = chart.benchmark_curve, last = game.owned.at(-1) || false, next = game.now + game.step;
+  if (own !== last) game.value *= 1 - 0.0015;
+  if (own) game.value *= price[next] / price[game.now];
+  game.owned.push(own); game.now = next;
+  drawGame();
+  if (game.owned.length < ROUND) {
+    $("game-say").textContent = `Month ${game.owned.length + 1} of ${ROUND}. You have ${game.value.toFixed(1)}. Last month the price moved ${pct((price[next] / price[next - game.step] - 1) * 100)}, and you ${own ? "owned it" : "were in cash"}.`;
+    return;
+  }
+  const grew = (curve) => (curve[game.now] / curve[game.begin]) * 100, hold = grew(price), month = { month: "long", year: "numeric" };
+  rounds++; if (game.value > hold) wins++;
+  $("game-say").textContent = `You turned 100 into ${game.value.toFixed(1)}. Doing nothing made ${hold.toFixed(1)}, and the rule made ${grew(chart.equity_curve).toFixed(1)}. ` +
+    `This was ${NAMES[chart.symbol] || chart.symbol} from ${day(chart.dates[game.begin], month)} to ${day(chart.dates[game.now], month)}. You have beaten doing nothing in ${wins} of ${rounds} ${rounds === 1 ? "round" : "rounds"}.`;
+  $("game-own").hidden = $("game-wait").hidden = true; $("game-start").hidden = false;
+  $("game-start").textContent = "Play another round";
+  $("game-start").focus({ preventScroll: true });
+}
+function drawGame() {
+  if (!game) return;
+  const W = $("game-plot").clientWidth, H = 220, total = game.step * (ROUND + CONTEXT), price = chart.benchmark_curve;
+  const seen = price.slice(game.from, game.now + 1).map((v) => (v / price[game.begin]) * 100);  // never more than the player may know
+  const lo = Math.min(...seen, 95), hi = Math.max(...seen, 105);
+  const x = (i) => 40 + (i / total) * (W - 48), y = (v) => 200 - ((v - lo) / (hi - lo)) * 184;
+  const path = (a, b) => seen.slice(a, b + 1).map((v, k) => `${k ? "L" : "M"}${x(a + k).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const s = CONTEXT * game.step;
+  $("game-plot").innerHTML = `<svg height="${H}" viewBox="0 0 ${W} ${H}" fill="none" stroke-linejoin="round" role="img" aria-label="Price so far, starting at 100. Amber marks the months you owned it.">
+    <path d="M40,${y(100)}H${W - 8}" stroke="var(--line)"/><text x="32" y="${y(100) + 4}" text-anchor="end" font-size="12" fill="var(--ink-2)">100</text>
+    <path d="M${x(s)},8V204" stroke="var(--line)"/><text x="${x(s) + 6}" y="216" font-size="12" fill="var(--ink-2)">You start here</text>
+    <path d="${path(0, seen.length - 1)}" stroke="var(--hold)" stroke-width="2"/>
+    ${game.owned.map((own, k) => (own ? `<path d="${path(s + k * game.step, s + (k + 1) * game.step)}" stroke="var(--rule)" stroke-width="3"/>` : "")).join("")}
+    <circle cx="${x(seen.length - 1)}" cy="${y(seen.at(-1))}" r="5" fill="var(--ink)" stroke="var(--ground)" stroke-width="2"/></svg>`;
+}
+$("game-start").addEventListener("click", startGame);
+$("game-own").addEventListener("click", () => decide(true));
+$("game-wait").addEventListener("click", () => decide(false));
 
 let latest = 0;
 async function run(note) {

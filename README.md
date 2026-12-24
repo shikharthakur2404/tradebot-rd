@@ -22,7 +22,11 @@ New to this? Open the guide at the top of the page, and point at any **?** for a
 
 - **What each rule holds now:** every fund and rule at once, with holding beside them.
 - **History:** growth, drops from the last high, and when the rule was invested or in cash. Hover, or use the arrow keys, to read any day.
-- **Returns by month**, the five checks, and the paper log for the selected pair.
+- **In euros:** what a starting amount plus monthly savings would have become.
+- **Was it a lucky start?** Every possible stretch of 1, 3 and 5 years, not only one start date.
+- **Does it need the exact setting?** The same rule with nearby settings.
+- **Practice:** 24 monthly decisions on real prices with the dates hidden, compared with doing nothing.
+- **Returns by month**, the five checks, and the paper log for the selected pair. The page warns you if the daily log stops.
 
 It follows your system's light or dark mode and loads nothing from the internet except prices.
 
@@ -43,6 +47,7 @@ Default symbols are Xetra listings in EUR (`SXR8.DE`, `SXRV.DE`, `EUNL.DE`, `4GL
 ## How to read the results
 
 - A signal uses only finished trading days and takes effect after that day's close. Each trade costs 10 bps slippage plus 5 bps fees.
+- Results start after the first 200 trading days, because the slowest rule needs them. Rule and holding start on the same day.
 - **OOS** is the last 35% of the history. It is one split, not a rolling walk-forward.
 - **DSR** is the chance that the result is not luck, given that 18 symbol and strategy pairs were tried.
 - **MC95DD** is a bad-case loss: 5% of 5,000 reshuffled histories were worse.
