@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
+from typing import Any, Optional
+
 import numpy as np
 
-from tradebot_rd import BacktestReport, OHLCVBar, TradeRecord
-from tradebot_rd.data import eu_tag
+from tradebot_rd import BacktestReport, OHLCVBar, StrategyMetrics, TradeRecord
+from tradebot_rd.data import DEFAULT_UNIVERSE, eu_tag
 from tradebot_rd.stats import compute_drawdown_curve, compute_metrics, evaluate_promotion_gates
 from tradebot_rd.strategies import (
     strategy_buy_and_hold,
@@ -13,6 +16,70 @@ from tradebot_rd.strategies import (
     strategy_regime_sma_vol,
     strategy_sma_crossover,
 )
+
+STRATEGIES = ("buy_and_hold", "regime_sma_vol", "donchian_breakout_atr", "sma_crossover")
+# Every symbol x strategy pair counts as a try at getting lucky, however few one command runs.
+N_TRIALS = len(DEFAULT_UNIVERSE) * (len(STRATEGIES) - 1)
+STANDARD_FRICTION = (10.0 + 5.0) / 10_000.0  # default slippage + fee per side
+
+
+def _periods_per_year(symbol: str) -> int:
+    return 365 if symbol.upper().endswith("-USD") else 252
+
+
+def _net_returns(
+    closes: np.ndarray, target_weights: np.ndarray, friction_unit: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Daily (asset returns, executed weights, strategy returns after friction)."""
+    asset_rets = np.zeros(len(closes), dtype=float)
+    asset_rets[1:] = (closes[1:] / closes[:-1]) - 1.0
+
+    # CRITICAL ANTI-LOOKAHEAD: signal computed at close t-1 executes for return on day t.
+    exec_weights = np.zeros(len(closes), dtype=float)
+    exec_weights[1:] = target_weights[:-1]
+
+    turnover = np.abs(np.diff(np.concatenate(([0.0], exec_weights))))
+    return asset_rets, exec_weights, (exec_weights * asset_rets) - (turnover * friction_unit)
+
+
+def calendar_returns(dates: list[str], returns: np.ndarray) -> dict[str, float]:
+    """Compounded return in % for every month ("2026-03") and year ("2026"). Adding 0.0 turns -0.0 into 0.0."""
+    growth: dict[str, float] = {}
+    for date, ret in zip(dates, returns):
+        for period in (date[:7], date[:4]):
+            growth[period] = growth.get(period, 1.0) * (1.0 + float(ret))
+    return {period: round((g - 1.0) * 100.0, 1) + 0.0 for period, g in growth.items()}
+
+
+def summarize_symbol(symbol: str, bars: list[OHLCVBar]) -> dict[str, Any]:
+    """Current position and long-run result of every strategy at standard costs, without the slow Monte Carlo."""
+    closes = np.array([b.close for b in bars], dtype=float)
+    periods = _periods_per_year(symbol)
+    strategies = {}
+    for name in STRATEGIES[1:]:
+        weights, _ = strategy_signal(symbol, name, bars)
+        asset_rets, exec_weights, net_rets = _net_returns(closes, weights, STANDARD_FRICTION)
+        m = compute_metrics(net_rets, exec_weights, [], periods_per_year=periods, run_mc=False)
+        strategies[name] = {"weight": round(float(weights[-1]), 2), "cagr_pct": m.cagr_pct}
+    hold = compute_metrics(asset_rets, np.ones(len(bars)), [], periods_per_year=periods, run_mc=False)
+    return {"symbol": symbol, "date": bars[-1].date, "strategies": strategies, "hold_cagr_pct": hold.cagr_pct}
+
+
+def forward_metrics(
+    bars: list[OHLCVBar], signals: list[dict[str, Any]], friction_unit: float, periods_per_year: int = 252
+) -> tuple[StrategyMetrics, StrategyMetrics]:
+    """(paper result, buy & hold) since the first logged signal; a logged weight holds until the next log."""
+    logged = {s["signal_date"]: float(s["target_weight"]) for s in signals}
+    days = sorted(logged)
+    # Prices come from today's adjusted history, so later dividends and splits cannot distort the result.
+    bars = [b for b in bars if days and b.date >= days[0]]
+    closes = np.array([b.close for b in bars], dtype=float)
+    weights = np.array([logged[days[bisect_right(days, b.date) - 1]] for b in bars], dtype=float)
+    asset_rets, exec_weights, net_rets = _net_returns(closes, weights, friction_unit)
+    return (
+        compute_metrics(net_rets, exec_weights, [], periods_per_year=periods_per_year, run_mc=False),
+        compute_metrics(asset_rets, np.ones(len(closes)), [], periods_per_year=periods_per_year, run_mc=False),
+    )
 
 
 def _extract_trades(
@@ -73,28 +140,17 @@ def simulate_weights(
     n_trials: int = 1,
     oos_fraction: float = 0.35,
     periods_per_year: int = 252,
-    live_paper_days: int = 0,
+    forward_signals: Optional[list[dict[str, Any]]] = None,
 ) -> BacktestReport:
-    """Apply strict 1-bar execution lag + slippage/fees + IS/OOS walk-forward audit."""
+    """Apply strict 1-bar execution lag + slippage/fees + one in-sample/out-of-sample split."""
     if len(bars) < 30:
         raise ValueError(f"Need at least 30 daily bars for {symbol}, got {len(bars)}.")
 
     dates = [b.date for b in bars]
     closes = np.array([b.close for b in bars], dtype=float)
-    asset_rets = np.zeros(len(closes), dtype=float)
-    asset_rets[1:] = (closes[1:] / closes[:-1]) - 1.0
-
-    # CRITICAL ANTI-LOOKAHEAD: signal computed at close t-1 executes for return on day t.
-    exec_weights = np.zeros(len(closes), dtype=float)
-    exec_weights[1:] = target_weights[:-1]
-
     friction_unit = (slippage_bps_side + fee_bps_side) / 10_000.0
-    turnover = np.abs(np.diff(np.concatenate(([0.0], exec_weights))))
-    net_rets = (exec_weights * asset_rets) - (turnover * friction_unit)
-
+    bench_rets, exec_weights, net_rets = _net_returns(closes, target_weights, friction_unit)
     bench_weights = np.ones(len(closes), dtype=float)
-    bench_rets = asset_rets.copy()
-    bench_rets[0] = 0.0
 
     trades = _extract_trades(symbol, strategy_name, dates, closes, exec_weights, friction_unit)
     split_idx = int(len(bars) * (1.0 - oos_fraction))
@@ -110,23 +166,22 @@ def simulate_weights(
     bench_full = compute_metrics(bench_rets, bench_weights, [], n_trials=1, periods_per_year=periods_per_year, run_mc=False)
     bench_oos = compute_metrics(bench_rets[split_idx:], bench_weights[split_idx:], [], n_trials=1, periods_per_year=periods_per_year, run_mc=False)
 
+    forward_signals = forward_signals or []
+    forward_m, forward_bench = forward_metrics(bars, forward_signals, friction_unit, periods_per_year)
+
     gates, verdict = evaluate_promotion_gates(
         full_m=full_m,
         oos_m=oos_m,
         bench_sharpe=bench_oos.sharpe,
         bench_max_dd=bench_oos.max_drawdown_pct,
-        live_paper_days=live_paper_days,
+        forward_days=len(forward_signals),
+        forward_m=forward_m,
+        forward_bench=forward_bench,
     )
 
     eq_curve = np.cumprod(1.0 + net_rets)
     b_curve = np.cumprod(1.0 + bench_rets)
     dd_curve = compute_drawdown_curve(eq_curve) * 100.0
-
-    # Downsample chart arrays only if > 1500 bars for snappy dashboard SVG rendering.
-    step = max(1, len(dates) // 500)
-    idx_slice = list(range(0, len(dates), step))
-    if idx_slice[-1] != len(dates) - 1:
-        idx_slice.append(len(dates) - 1)
 
     return BacktestReport(
         symbol=symbol.upper(),
@@ -145,14 +200,36 @@ def simulate_weights(
         benchmark_cagr_pct=bench_full.cagr_pct,
         benchmark_max_dd_pct=bench_full.max_drawdown_pct,
         benchmark_sharpe=bench_full.sharpe,
+        forward_days=len(forward_signals),
+        forward_return_pct=forward_m.total_return_pct,
+        forward_benchmark_return_pct=forward_bench.total_return_pct,
         promotion_gates=gates,
         verdict=verdict,
-        dates=[dates[i] for i in idx_slice],
-        equity_curve=[round(float(eq_curve[i]), 4) for i in idx_slice],
-        benchmark_curve=[round(float(b_curve[i]), 4) for i in idx_slice],
-        drawdown_curve=[round(float(dd_curve[i]), 2) for i in idx_slice],
+        dates=dates,
+        equity_curve=eq_curve.round(4).tolist(),
+        benchmark_curve=b_curve.round(4).tolist(),
+        drawdown_curve=dd_curve.round(2).tolist(),
+        weight_curve=exec_weights.round(2).tolist(),
+        calendar_returns=calendar_returns(dates, net_rets),
+        benchmark_calendar_returns=calendar_returns(dates, bench_rets),
         trades=trades[-40:],
     )
+
+
+def strategy_signal(symbol: str, strategy_name: str, bars: list[OHLCVBar]) -> tuple[np.ndarray, list[str]]:
+    """Target weight and regime label per bar for a named strategy."""
+    highs = np.array([b.high for b in bars], dtype=float)
+    lows = np.array([b.low for b in bars], dtype=float)
+    closes = np.array([b.close for b in bars], dtype=float)
+    if strategy_name == "buy_and_hold":
+        return strategy_buy_and_hold(closes), ["ALWAYS_LONG"] * len(closes)
+    if strategy_name == "regime_sma_vol":
+        return strategy_regime_sma_vol(closes, periods_per_year=_periods_per_year(symbol))
+    if strategy_name == "donchian_breakout_atr":
+        return strategy_donchian_breakout_atr(highs, lows, closes)
+    if strategy_name == "sma_crossover":
+        return strategy_sma_crossover(closes)
+    raise ValueError(f"Unknown strategy: {strategy_name}")
 
 
 def run_strategy(
@@ -161,27 +238,11 @@ def run_strategy(
     bars: list[OHLCVBar],
     slippage_bps_side: float = 10.0,
     fee_bps_side: float = 5.0,
-    n_trials: int = 1,
-    live_paper_days: int = 0,
+    n_trials: int = N_TRIALS,
+    forward_signals: Optional[list[dict[str, Any]]] = None,
 ) -> BacktestReport:
-    """Dispatch a named strategy and run full walk-forward anti-overfitting audit."""
-    highs = np.array([b.high for b in bars], dtype=float)
-    lows = np.array([b.low for b in bars], dtype=float)
-    closes = np.array([b.close for b in bars], dtype=float)
-    periods = 365 if symbol.upper().endswith("-USD") else 252
-
-    if strategy_name == "buy_and_hold":
-        weights = strategy_buy_and_hold(closes)
-        regimes = ["ALWAYS_LONG"] * len(closes)
-    elif strategy_name == "regime_sma_vol":
-        weights, regimes = strategy_regime_sma_vol(closes, periods_per_year=periods)
-    elif strategy_name == "donchian_breakout_atr":
-        weights, regimes = strategy_donchian_breakout_atr(highs, lows, closes)
-    elif strategy_name == "sma_crossover":
-        weights, regimes = strategy_sma_crossover(closes)
-    else:
-        raise ValueError(f"Unknown strategy: {strategy_name}")
-
+    """Dispatch a named strategy and run the full anti-overfitting audit."""
+    weights, regimes = strategy_signal(symbol, strategy_name, bars)
     return simulate_weights(
         symbol=symbol,
         strategy_name=strategy_name,
@@ -191,6 +252,6 @@ def run_strategy(
         slippage_bps_side=slippage_bps_side,
         fee_bps_side=fee_bps_side,
         n_trials=n_trials,
-        periods_per_year=periods,
-        live_paper_days=live_paper_days,
+        periods_per_year=_periods_per_year(symbol),
+        forward_signals=forward_signals,
     )

@@ -8,13 +8,16 @@ version = "0.1.0"
 description = "Zero-cost local quantitative backtesting, regime defense, and paper-trading R&D lab."
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = []
+dependencies = ["numpy", "scipy"]
 
 [project.scripts]
 tradebot = "tradebot_rd.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+tradebot_rd = ["dashboard.html"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
